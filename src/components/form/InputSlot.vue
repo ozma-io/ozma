@@ -259,6 +259,12 @@ export class InputSlot extends Vue {
   onNonmodalFocus() {
     this.focused = true
     if (this.modal) {
+      // The modal window returns focus on close to the element focused before
+      // it opened. If that is this field, the focus reopens the window at once,
+      // so it could never be closed on mobile.
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
       this.isModalOpen = true
     }
     this.$emit('focus')
