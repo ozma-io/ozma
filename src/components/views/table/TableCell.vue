@@ -1145,8 +1145,6 @@ export default toNative(TableCell)
 .table-td.fixed-cell::before {
   position: absolute;
   z-index: 0;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   inset: 0;
   background-color: var(--cell-backgroundColor, var(--table-backgroundColor));
   pointer-events: none;
@@ -1155,9 +1153,15 @@ export default toNative(TableCell)
 
 .table-td.cell-alpha-blur,
 .table-td.fixed-cell {
+  isolation: isolate;
+}
+
+/* Only sticky cells need to blur what scrolls under them. Safari also blurs
+   the content of a non-sticky cell with backdrop-filter (reference chips). */
+.table-td.fixed-cell::before,
+.table-td.fixed-cell {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  isolation: isolate;
 }
 
 .table-td.cell-alpha-blur > .td-content,
