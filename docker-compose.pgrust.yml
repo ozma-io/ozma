@@ -1,0 +1,27 @@
+services:
+  pgrust:
+    image: ozma-pgrust:local
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export POSTGRES_PASSWORD="$$(cat /proc/sys/kernel/random/uuid)"
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - pgrust_data:/var/lib/postgresql/data
+    shm_size: 4gb
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qx pgrust-postgres /proc/1/comm && psql -U postgres -d postgres -Atc 'select 1' | grep -qx 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  ozmadb:
+    environment:
+      DB_HOST: pgrust
+    depends_on:
+      pgrust:
+        condition: service_healthy
+
+volumes:
+  pgrust_data:

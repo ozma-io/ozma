@@ -1,0 +1,13 @@
+# Build with the PGRust checkout as context.
+FROM rust:1.96.0-slim-bookworm AS build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libre2-dev
+WORKDIR /src
+ENV CARGO_TARGET_DIR=/build CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+ARG PGRUST_BUILD_ID
+RUN --mount=type=bind,target=/src \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    cargo build --release --locked -j 5 -p main_main -p initdb
+
+FROM malisper/pgrust:v0.4-beta
+COPY --from=build /build/release/postgres /build/release/initdb /usr/local/bin/
+COPY --from=build /build/release/share/ /usr/local/bin/share/
