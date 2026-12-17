@@ -245,8 +245,15 @@
             </div>
           </div>
 
+          <ArrayReferenceText
+            v-if="arrayReference"
+            class="text"
+            :ids="arrayReference.ids"
+            :reference-entity="arrayReference.entity"
+            :options-view="arrayReference.optionsView"
+          />
           <!-- eslint-disable vue/no-v-html -->
-          <span class="text" v-html="valueHtml || '&nbsp;'" />
+          <span v-else class="text" v-html="valueHtml || '&nbsp;'" />
           <!-- eslint-enable -->
         </div>
       </template>
@@ -265,6 +272,8 @@ import { isEditorialStudio } from '@/utils/glass2'
 import Checkbox from '@/components/checkbox/Checkbox.vue'
 import { attrToButtons, Button } from '@/components/buttons/buttons'
 import ButtonItem from '@/components/buttons/ButtonItem.vue'
+import ArrayReferenceText from '@/components/ArrayReferenceText.vue'
+import { attrObjectToQuery } from '@/state/query'
 import type {
   IColumn,
   ITableCombinedUserView,
@@ -389,6 +398,7 @@ const toneFromVariant = (variant: ColorVariantAttribute): StatusTone | null => {
     Checkbox,
     ButtonItem,
     StudioReferencePeek,
+    ArrayReferenceText,
   },
 })
 export class TableCell extends Vue {
@@ -418,6 +428,20 @@ export class TableCell extends Vue {
 
   get valueType(): ValueType {
     return this.uv.info.columns[this.columnIndex].valueType
+  }
+
+  // Массив ссылок: сервер присылает только id, названия подгружает ArrayReferenceText.
+  get arrayReference() {
+    const fieldType = this.value.info?.field?.fieldType
+    if (fieldType?.type !== 'array' || fieldType.subtype.type !== 'reference')
+      return null
+    const ids = currentValue(this.value)
+    if (!Array.isArray(ids) || ids.length === 0) return null
+    return {
+      ids: ids.filter((id): id is number => typeof id === 'number'),
+      entity: fieldType.subtype.entity,
+      optionsView: attrObjectToQuery(this.getCellAttr('options_view')) ?? null,
+    }
   }
 
   get fieldTypeName(): string | null {
