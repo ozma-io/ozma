@@ -12,6 +12,13 @@
     {{ currentMessage.message }}
   </DialogWindow>
 
+  <PopupWindow
+    v-for="box in visiblePopups"
+    :key="box.id"
+    :popup="box.popup"
+    @choose="finishPopup(box, $event)"
+  />
+
   <ToastProvider :duration="5000">
     <ToastRoot
       v-for="item in toasts"
@@ -108,16 +115,20 @@ import {
 } from 'reka-ui'
 import { computed } from 'vue'
 import DialogWindow from './DialogWindow.vue'
+import PopupWindow from './PopupWindow.vue'
 import {
   dismissToast,
   finishMessageBox,
+  finishPopup,
   messageBoxes,
+  popupBoxes,
   toasts,
 } from './services'
 import { activeTooltip, hideTooltip } from './tooltip'
 import './styles.css'
 
 const visibleMessages = computed(() => messageBoxes.slice(0, 1))
+const visiblePopups = computed(() => popupBoxes.slice(0, 1))
 </script>
 
 <style scoped>

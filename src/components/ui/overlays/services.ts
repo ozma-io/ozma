@@ -1,4 +1,5 @@
 import { shallowReactive } from 'vue'
+import type { IPopup } from '@/popup'
 
 export interface DialogOptions {
   title?: string
@@ -46,8 +47,15 @@ interface DialogHandle {
   hide: () => void
 }
 
+export interface PopupBox {
+  id: number
+  popup: IPopup<unknown>
+  resolve: (link: unknown) => void
+}
+
 const dialogs = new Map<string, DialogHandle>()
 export const messageBoxes = shallowReactive<MessageBox[]>([])
+export const popupBoxes = shallowReactive<PopupBox[]>([])
 export const toasts = shallowReactive<Toast[]>([])
 
 let nextKey = 0
@@ -81,6 +89,25 @@ export function finishMessageBox(box: MessageBox, result: DialogResult) {
 
   messageBoxes.splice(index, 1)
   box.resolve(result)
+}
+
+// Resolves with the chosen choice's link, or null when the popup is closed.
+export function openPopup<L>(popup: IPopup<L>) {
+  return new Promise<L | null>((resolve) => {
+    popupBoxes.push({
+      id: ++nextKey,
+      popup,
+      resolve: resolve as (link: unknown) => void,
+    })
+  })
+}
+
+export function finishPopup(box: PopupBox, link: unknown) {
+  const index = popupBoxes.indexOf(box)
+  if (index === -1) return
+
+  popupBoxes.splice(index, 1)
+  box.resolve(link)
 }
 
 export function dismissToast(key: number) {

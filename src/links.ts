@@ -4,8 +4,10 @@ import { attrToConfirm, IButtonConfirm } from '@/components/buttons/buttons'
 import {
   confirm as requestConfirmation,
   hideToast,
+  openPopup,
   toast,
 } from '@/components/ui/overlays/services'
+import { attrToPopup, IPopup } from '@/popup'
 import { eventBus } from '@/eventBus'
 
 import { app } from '@/main'
@@ -95,6 +97,12 @@ export interface IQuestionLink {
   no: Link | null
 }
 
+// Shows data and choices; a chosen choice's link is followed, closing does nothing.
+export interface IPopupLink {
+  type: 'popup'
+  popup: IPopup<Link>
+}
+
 export type Link =
   | IHrefLink
   | IQueryLink
@@ -103,6 +111,7 @@ export type Link =
   | IDocumentLink
   | IToastLink
   | IQuestionLink
+  | IPopupLink
 
 export interface IAttrToLinkOpts extends IAttrToQueryOpts {
   defaultTarget?: TargetType
@@ -275,6 +284,14 @@ export const attrToQuestionLink = (
   return { type: 'question', question, yes, no }
 }
 
+export const attrToPopupLink = (
+  linkedAttr: Record<string, unknown>,
+  opts?: IAttrToLinkOpts,
+): IPopupLink | null => {
+  const popup = attrToPopup(linkedAttr['popup'], (raw) => attrToLink(raw, opts))
+  return popup === null ? null : { type: 'popup', popup }
+}
+
 export const attrToLink = (
   linkedAttr: unknown,
   opts?: IAttrToLinkOpts,
@@ -332,6 +349,11 @@ export const attrToLink = (
   const questionLink = attrToQuestionLink(linkedAttrObj, opts)
   if (questionLink !== null) {
     return questionLink
+  }
+
+  const popupLink = attrToPopupLink(linkedAttrObj, opts)
+  if (popupLink !== null) {
+    return popupLink
   }
 
   return null
@@ -609,6 +631,14 @@ export const linkHandler = (
       const next = answer === true ? yes : no
       if (next !== null) {
         await linkHandler(next, params).handler()
+      }
+    }
+  } else if (link.type === 'popup') {
+    const { popup } = link
+    handler = async () => {
+      const chosen = await openPopup(popup)
+      if (chosen !== null) {
+        await linkHandler(chosen, params).handler()
       }
     }
   } else {
