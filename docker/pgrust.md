@@ -61,9 +61,19 @@ a recent ID when available. Synthetic parameters can yield empty results.
 After one warmup the script alternates engine order and reports three-run
 medians in milliseconds, including result transfer. SQLSTATE 57014 can indicate
 the five-second statement timeout. Only compare successful rows marked
-`equal`. The check compares ordered text-protocol values across all runs.
+`equal`. The check compares ordered text-protocol values, column names, type
+OIDs and type modifiers across all runs. User-defined types can have different
+OIDs on logically identical copies.
 Ordering, formatting and volatile expressions can all produce different hashes.
 The CSV contains no query text, arguments or returned field values.
+
+For slow views and per-trial diagnostics, use
+`docker/compare-user-views.sh --timeout 30 --details`. The extra columns
+include each first execution and three timed trials, the engine that ran
+first, row order stability, duplicate-preserving unordered equality
+(`row_bag`), column equality and any engine diagnostic IDs. Repeated
+unnamed queries can reuse a plan. Compare first calls separately when
+assessing the cost of preparing a new query.
 
 Stop the temporary API after use. The preparation script removes the two
 database containers, their anonymous volumes and the comparison network on

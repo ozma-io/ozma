@@ -1,4 +1,5 @@
 """Replay OzmaDB row queries on isolated copies without logging field values."""
+import argparse
 import csv
 import hashlib
 import http.client
@@ -11,6 +12,11 @@ from urllib.parse import quote
 
 import psycopg
 from psycopg import pq
+
+SUMMARY = ["schema", "view", "arguments", "pg_status", "rust_status", "pg_ms", "rust_ms",
+           "pg_rows", "rust_rows", "values"]
+DETAILS = [f"{engine}_{trial}_ms" for engine in ("pg", "rust") for trial in ("warm", 1, 2, 3)]
+DETAILS += ["ordered_stability", "row_bag", "columns", "first_engine", "pg_diagnostic", "rust_diagnostic"]
 
 conn = http.client.HTTPConnection("ozma-compat-pg-api", 5000, timeout=300)
 
@@ -75,14 +81,21 @@ def run(db, query):
     elapsed = (time.perf_counter_ns() - start) / 1e6
     if result.status != pq.ExecStatus.TUPLES_OK:
         code = result.error_field(pq.DiagnosticField.SQLSTATE)
-        return code.decode() if code else "error", None, None
-    # Match ordered results, including nulls. Do not write row data to disk.
-    digest = hashlib.sha256(str(result.nfields).encode() + b":")
+        # The full error may contain field values. Retain only a diagnostic ID.
+        message = result.error_field(pq.DiagnosticField.MESSAGE_PRIMARY) or b""
+        diag = re.search(rb"\bD[0-9]{3,6}\b", message)
+        return code.decode() if code else "error", None, None, diag[0].decode() if diag else ""
+    # Sort a second copy of the row hashes to distinguish reordering from
+    # different page contents. Duplicate rows must retain their multiplicity.
+    columns = tuple((result.fname(i), result.ftype(i), result.fmod(i)) for i in range(result.nfields))
+    rows = []
     for row in range(result.ntuples):
+        digest = hashlib.sha256()
         for col in range(result.nfields):
             value = result.get_value(row, col)
             digest.update(b"-" if value is None else str(len(value)).encode() + b":" + value)
-    return "ok", (result.ntuples, digest.digest()), elapsed
+        rows.append(digest.digest())
+    return "ok", (tuple(rows), tuple(sorted(rows)), columns), elapsed, ""
 
 
 def compare(case, ids, first, dbs):
@@ -106,34 +119,46 @@ def compare(case, ids, first, dbs):
         query = bind(plan["rows"])
     except (KeyError, ValueError, TypeError, psycopg.Error):
         return [schema, name, source, "bind_error", "skipped", "", "", "", "", "unknown"]
-    times = [[], []]
+    times = [[""] * 4 for _ in dbs]
     states = ["ok", "ok"]
     signatures = [[], []]
+    diagnostics = ["", ""]
     for iteration in range(4):
         lead = first ^ (iteration % 2)
         for side in (lead, 1 - lead):
-            states[side], result, elapsed = run(dbs[side], query)
+            states[side], result, elapsed, diagnostics[side] = run(dbs[side], query)
             if states[side] == "ok":
                 signatures[side].append(result)
-                if iteration:
-                    times[side].append(elapsed)
+                times[side][iteration] = round(elapsed, 6)
         if states != ["ok", "ok"]:
             break
-    medians = [round(statistics.median(t), 3) if len(t) == 3 else "" for t in times]
-    counts = [s[-1][0] if s else "" for s in signatures]
-    match = "unknown"
+    medians = [round(statistics.median(t[1:]), 6) if "" not in t else "" for t in times]
+    counts = [len(s[-1][0]) if s else "" for s in signatures]
+    match = stable = bag = columns = "unknown"
     if states == ["ok", "ok"]:
-        match = "equal" if len(set(signatures[0] + signatures[1])) == 1 else "different_or_unstable"
-    return [schema, name, source, *states, *medians, *counts, match]
+        both = signatures[0] + signatures[1]
+        match = "equal" if len(set(both)) == 1 else "different_or_unstable"
+        unstable = [engine for engine, results in zip(("pg", "rust"), signatures) if len(set(results)) > 1]
+        stable = "+".join(unstable) or "stable"
+        bag = "equal" if len({s[1] for s in both}) == 1 else "different"
+        columns = "equal" if len({s[2] for s in both}) == 1 else "different"
+    return [schema, name, source, *states, *medians, *counts, match,
+            *times[0], *times[1], stable, bag, columns, ("pg", "rust")[first], *diagnostics]
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--details", action="store_true", help="Include each trial and comparison diagnostics")
+    parser.add_argument("--timeout", type=int, default=5, help="Statement timeout in seconds (default 5)")
+    options = parser.parse_args()
+    if not 1 <= options.timeout <= 3600:
+        parser.error("timeout must be between 1 and 3600 seconds")
     password = sys.stdin.readline().rstrip("\n")
     dbs = [psycopg.connect(host=host, user="ozmadb", dbname="ozmadb", password=password, autocommit=True)
            for host in ("ozma-compat-pg", "ozma-compat-pgrust")]
     for db in dbs:
         db.execute("set default_transaction_read_only = on")
-        db.execute("set statement_timeout = '5s'")
+        db.execute(f"set statement_timeout = '{options.timeout}s'")
         db.execute("set timezone = 'UTC'")
     cases, ids = [], {}
     for line in sys.stdin:
@@ -145,10 +170,11 @@ def main():
     if not cases or request("/check_access")[0] != "ok":
         sys.exit("Missing cases or unavailable API")
     writer = csv.writer(sys.stdout)
-    writer.writerow(["schema", "view", "arguments", "pg_status", "rust_status", "pg_ms", "rust_ms",
-                     "pg_rows", "rust_rows", "values"])
+    fields = SUMMARY + DETAILS if options.details else SUMMARY
+    writer.writerow(fields)
     for index, case in enumerate(cases):
-        writer.writerow(compare(case, ids, index % 2, dbs))
+        row = compare(case, ids, index % 2, dbs)
+        writer.writerow(row[:len(fields)] + [""] * (len(fields) - len(row)))
         sys.stdout.flush()
 
 

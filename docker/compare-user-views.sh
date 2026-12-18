@@ -27,4 +27,4 @@ order by s.name, v.name;
 commit;
 SQL
 } | docker run --rm -i --network ozma-compat --mount "type=bind,src=$PWD/compare-user-views.py,dst=/compare.py,readonly" \
-        ozma-view-comparison:local python /compare.py
+        ozma-view-comparison:local python /compare.py "$@"
