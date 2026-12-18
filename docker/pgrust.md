@@ -24,6 +24,29 @@ portable build for distribution, remote builders or emulation. Record the
 build option alongside the commit when comparing results. Rebuilding an
 existing deployment does not require a new data copy.
 
+### Profile-guided build
+
+Use a merged LLVM instrumentation profile from a compatible PGRust build,
+Rust toolchain and CPU. Keep the profile outside both checkouts. The example
+uses the local profile trained on 243 views at commit `2faa42be`.
+
+```sh
+profile="$HOME/.local/share/ozma/profiles/2faa42be.profdata"
+docker build -t ozma-pgrust:profiled -f docker/Dockerfile.pgrust \
+    --build-arg PGRUST_BUILD_ID="$(git -C ../pgrust rev-parse --short HEAD)" \
+    --build-arg PGRUST_NATIVE=1 \
+    --build-arg PGRUST_PGO_SHA256="$(shasum -a 256 "$profile" | cut -d ' ' -f 1)" \
+    --secret "id=pgrust_pgo,src=$profile" ../pgrust
+```
+
+The digest participates in the build cache key. The profile exists only in
+the build step. With Rust 1.96 and LLVM 22, the default profiled server build
+crashed during ThinLTO on this workload. The build above succeeded with
+indirect call promotion disabled and reduced imports of hot functions.
+Repeat the comparison
+on held-out views after changing the compiler or profile. Report trained and
+held-out results separately when evaluating a complete workload.
+
 ## Local cutover
 
 Verify the restored database, context initialization and critical views first.

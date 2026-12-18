@@ -5,13 +5,33 @@ WORKDIR /src
 ENV CARGO_TARGET_DIR=/build
 ARG PGRUST_BUILD_ID
 ARG PGRUST_NATIVE=0
+ARG PGRUST_PGO_SHA256
 RUN --mount=type=bind,target=/src \
     --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=secret,id=pgrust_pgo \
+    set -eu; \
     case "$PGRUST_NATIVE" in \
         0) export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 jobs=5 ;; \
         1) export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 RUSTFLAGS="-C target-cpu=native" jobs=3 ;; \
         *) echo "PGRUST_NATIVE must be 0 or 1" >&2; exit 1 ;; \
-    esac && cargo build --release --locked -j "$jobs" -p main_main -p initdb
+    esac; \
+    profile=/run/secrets/pgrust_pgo; \
+    if [ -n "${PGRUST_PGO_SHA256:-}" ] || [ -e "$profile" ]; then \
+        if [ "$PGRUST_NATIVE" != 1 ] || [ ! -s "$profile" ]; then \
+            echo "PGO requires PGRUST_NATIVE=1 and a nonempty pgrust_pgo profile" >&2; exit 1; \
+        fi; \
+        digest=$(sha256sum "$profile"); \
+        if [ "${digest%% *}" != "${PGRUST_PGO_SHA256:-}" ]; then \
+            echo "PGRUST_PGO_SHA256 must match the mounted profile" >&2; exit 1; \
+        fi; \
+        export RUSTFLAGS="$RUSTFLAGS -Cprofile-use=$profile" RUST_MIN_STACK=67108864; \
+        ulimit -s 65536; \
+        cargo build --release --locked -j "$jobs" -p initdb; \
+        cargo rustc --release --locked -j "$jobs" -p main_main --bin postgres -- \
+            -Cllvm-args=-disable-icp -Cllvm-args=-import-hot-multiplier=1 -Cllvm-args=-import-critical-multiplier=1; \
+    else \
+        cargo build --release --locked -j "$jobs" -p main_main -p initdb; \
+    fi
 
 FROM malisper/pgrust:v0.4-beta
 COPY --from=build /build/release/postgres /build/release/initdb /usr/local/bin/
