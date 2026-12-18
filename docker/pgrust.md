@@ -27,13 +27,15 @@ existing deployment does not require a new data copy.
 ### Profile-guided build
 
 Use a merged LLVM instrumentation profile from a compatible PGRust build,
-Rust toolchain and CPU. Keep the profile outside both checkouts. The example
-uses the local profile trained on 243 views at commit `2faa42be`.
+Rust toolchain and CPU. Keep the profile outside both checkouts. Store each
+profile under the revision used for training. This example uses the profile
+for the current checkout.
 
 ```sh
-profile="$HOME/.local/share/ozma/profiles/2faa42be.profdata"
-docker build -t ozma-pgrust:profiled -f docker/Dockerfile.pgrust \
-    --build-arg PGRUST_BUILD_ID="$(git -C ../pgrust rev-parse --short HEAD)" \
+rev="$(git -C ../pgrust rev-parse --short=8 HEAD)"
+profile="$HOME/.local/share/ozma/profiles/$rev.profdata"
+test -s "$profile" && docker build -t ozma-pgrust:profiled -f docker/Dockerfile.pgrust \
+    --build-arg PGRUST_BUILD_ID="$rev" \
     --build-arg PGRUST_NATIVE=1 \
     --build-arg PGRUST_PGO_SHA256="$(shasum -a 256 "$profile" | cut -d ' ' -f 1)" \
     --secret "id=pgrust_pgo,src=$profile" ../pgrust
@@ -43,9 +45,9 @@ The digest participates in the build cache key. The profile exists only in
 the build step. With Rust 1.96 and LLVM 22, the default profiled server build
 crashed during ThinLTO on this workload. The build above succeeded with
 indirect call promotion disabled and reduced imports of hot functions.
-Repeat the comparison
-on held-out views after changing the compiler or profile. Report trained and
-held-out results separately when evaluating a complete workload.
+Repeat the comparison on held-out views after changing the compiler or profile.
+Report trained and held-out results separately when evaluating a complete
+workload.
 
 ## Local cutover
 
@@ -104,6 +106,16 @@ first, row order stability, duplicate-preserving unordered equality
 (`row_bag`), column equality and any engine diagnostic IDs. Repeated
 unnamed queries can reuse a plan. Compare first calls separately when
 assessing the cost of preparing a new query.
+
+For an ordering difference, check the outermost `order by` and the input
+to the sort on both engines. The same PostgreSQL query can produce several
+valid sequences, especially with parallel scans. When the page boundary
+splits a tie, even the set of rows on that page can differ. On a disposable
+copy, compare the ranks of both pages against the full PostgreSQL result
+using `dense_rank() over (order by ...)` with the original sort expressions.
+Preserve duplicates when matching rows. Keep these checks separate from
+exact matches. Do not add a hidden key or change a stored view just to
+stabilize a benchmark.
 
 Stop the temporary API after use. The preparation script removes the two
 database containers, their anonymous volumes and the comparison network on
