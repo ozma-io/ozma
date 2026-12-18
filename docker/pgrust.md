@@ -1,8 +1,8 @@
 # Local PGRust compatibility and comparison
 
-Use the Ozma repository root. Keep the working Compose stack running on PostgreSQL 19.
-The PGRust overlay assigns only OzmaDB to PGRust. Start only the database until
-the OzmaDB context and critical views work. Keycloak and reports stay on PostgreSQL.
+Use the Ozma repository root. For the first migration, run the local stack on
+PostgreSQL 19 while preparing a PGRust copy. The overlay changes the database
+host only for OzmaDB. Keycloak and reports keep using PostgreSQL.
 
 ```sh
 git clone -b codex/ozma-lockrows https://github.com/vientooscuro/pgrust.git ../pgrust
@@ -14,16 +14,42 @@ docker/copy-to-pgrust.sh
 The copy uses a new volume and refuses to replace the application role. The local
 application role owns imported objects. Source grants and owners are omitted.
 This is a snapshot, with no replication or write forwarding. Never attach the
-PostgreSQL 19 data directory to PGRust. Keep the source idle during both copies.
+PostgreSQL 19 data directory to PGRust. Keep the source idle from the first
+copy until cutover. Skip this step if the local instance already uses PGRust.
+
+## Local cutover
+
+Verify the restored database, context initialization and critical views first.
+Check that the set of views with `allow_broken` did not grow during startup.
+Confirm that the source has not changed since the copy. For persistent local
+use, set the following variable in the ignored root `.env` on macOS or Linux.
+Omit `docker-compose.override.yml` from the list if the file is absent.
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:docker-compose.pgrust.yml
+```
+
+```sh
+docker compose up -d --no-deps --wait pgrust
+docker compose up -d --no-deps --wait ozmadb
+docker compose exec -T ozmadb printenv DB_HOST
+```
+
+The last command should print `pgrust`. Verify a signed-in read through the
+local API. Changes after cutover are stored only in PGRust. Switching back
+to the previous PostgreSQL copy would hide those changes. Before reversing
+the cutover, reconcile new writes or restore a fresh logical copy.
 
 ## Query comparison
 
-Run `docker/prepare-view-comparison.sh` in a separate terminal. It creates a
-disposable PostgreSQL baseline and starts an isolated OzmaDB compiler with
-outbound HTTP disabled. Its internal API runs as root. Keep it off host ports.
-The temporary database is removed on container stop. Allow space for both copies.
-Wait until the API is listening. When the machine is idle, run
-`docker/compare-user-views.sh > /tmp/ozma-views.csv`.
+Build `ozma-pgrust:local` from the fork you want to check. Run
+`docker/prepare-view-comparison.sh` in a separate terminal. It reads the
+active OzmaDB service's `DB_HOST` and streams a single logical snapshot into
+two disposable databases on an internal Docker network. Allow disk space for
+both databases. Only the copies receive statistics updates and test queries.
+The temporary OzmaDB compiler runs as root with outbound HTTP disabled.
+Keep it off host ports. Wait until the API is listening. When the machine
+is idle and a benchmark is wanted, run `docker/compare-user-views.sh`.
 
 The compiler supplies the SQL and parameters for the first 50 rows via
 `/explain` with analysis disabled. Both engines receive the same read-only row
@@ -39,11 +65,10 @@ the five-second statement timeout. Only compare successful rows marked
 Ordering, formatting and volatile expressions can all produce different hashes.
 The CSV contains no query text, arguments or returned field values.
 
-Stop the disposable baseline and detach the comparison network after use.
-These commands preserve the PGRust volume.
+Stop the temporary API after use. The preparation script removes the two
+database containers, their anonymous volumes and the comparison network on
+exit. The working services and their volumes stay online.
 
 ```sh
-docker stop ozma-compat-pg-api ozma-compat-pg
-docker network disconnect ozma-compat "$(docker compose -f docker-compose.yml -f docker-compose.pgrust.yml ps -q pgrust)"
-docker network rm ozma-compat
+docker stop ozma-compat-pg-api
 ```

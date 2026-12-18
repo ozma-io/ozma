@@ -130,7 +130,7 @@ def compare(case, ids, first, dbs):
 def main():
     password = sys.stdin.readline().rstrip("\n")
     dbs = [psycopg.connect(host=host, user="ozmadb", dbname="ozmadb", password=password, autocommit=True)
-           for host in ("ozma-compat-pg", "pgrust")]
+           for host in ("ozma-compat-pg", "ozma-compat-pgrust")]
     for db in dbs:
         db.execute("set default_transaction_read_only = on")
         db.execute("set statement_timeout = '5s'")

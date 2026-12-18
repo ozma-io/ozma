@@ -1,6 +1,7 @@
 services:
   pgrust:
     image: ozma-pgrust:local
+    restart: unless-stopped
     entrypoint:
       - /bin/sh
       - -ec
