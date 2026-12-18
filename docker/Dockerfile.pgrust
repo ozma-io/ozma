@@ -2,11 +2,16 @@
 FROM rust:1.96.0-slim-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libre2-dev
 WORKDIR /src
-ENV CARGO_TARGET_DIR=/build CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+ENV CARGO_TARGET_DIR=/build
 ARG PGRUST_BUILD_ID
+ARG PGRUST_NATIVE=0
 RUN --mount=type=bind,target=/src \
     --mount=type=cache,target=/usr/local/cargo/registry \
-    cargo build --release --locked -j 5 -p main_main -p initdb
+    case "$PGRUST_NATIVE" in \
+        0) export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 jobs=5 ;; \
+        1) export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 RUSTFLAGS="-C target-cpu=native" jobs=3 ;; \
+        *) echo "PGRUST_NATIVE must be 0 or 1" >&2; exit 1 ;; \
+    esac && cargo build --release --locked -j "$jobs" -p main_main -p initdb
 
 FROM malisper/pgrust:v0.4-beta
 COPY --from=build /build/release/postgres /build/release/initdb /usr/local/bin/

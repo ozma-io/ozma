@@ -17,6 +17,13 @@ This is a snapshot, with no replication or write forwarding. Never attach the
 PostgreSQL 19 data directory to PGRust. Keep the source idle from the first
 copy until cutover. Skip this step if the local instance already uses PGRust.
 
+For a performance build on the same CPU that runs the database, add
+`--build-arg PGRUST_NATIVE=1` to `docker build`. This selects ThinLTO, one
+codegen unit and `target-cpu=native` inside the build VM. Keep the default
+portable build for distribution, remote builders or emulation. Record the
+build option alongside the commit when comparing results. Rebuilding an
+existing deployment does not require a new data copy.
+
 ## Local cutover
 
 Verify the restored database, context initialization and critical views first.
