@@ -24,6 +24,7 @@
   <!-- TODO: `@contextmenu` doesn't work on IOS --->
   <td
     ref="cell"
+    :data-realtime-change="value.realtimeChange"
     :style="style"
     :class="[
       'table-td',

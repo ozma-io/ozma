@@ -10,6 +10,7 @@ import FunDBAPI, {
 
 import { Store } from 'vuex'
 
+import type { RealtimeSnapshot } from './realtime'
 import { developmentMode } from '@/api'
 import { IUserViewArguments, ICombinedUserViewDataParams } from './combined'
 
@@ -55,6 +56,7 @@ export const fetchUserViewData = async (
         )
         return {
           args,
+          realtime: (res as { realtime?: RealtimeSnapshot }).realtime,
           info: res.info,
           attributes: res.constAttributes,
           columnAttributes: res.constColumnAttributes,
@@ -92,6 +94,7 @@ export const fetchUserViewData = async (
           realLimit === undefined || res.result.rows.length <= realLimit
         return {
           args,
+          realtime: (res as { realtime?: RealtimeSnapshot }).realtime,
           info: res.info,
           attributes: res.result.attributes,
           columnAttributes: res.result.columnAttributes,
@@ -121,6 +124,7 @@ export const fetchUserViewData = async (
         )
         return {
           args,
+          realtime: (res as { realtime?: RealtimeSnapshot }).realtime,
           info: res.info,
           attributes: res.result.attributes,
           columnAttributes: res.result.columnAttributes,

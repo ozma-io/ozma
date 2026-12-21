@@ -1,6 +1,7 @@
 <template>
   <span
     class="form-field"
+    :data-realtime-change="value.realtimeChange"
     :class="{
       'form-field--hidden': !visible,
       'form-field--actions': attributes['control'] === 'buttons',

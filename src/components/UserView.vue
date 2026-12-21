@@ -221,7 +221,14 @@
 
 <script lang="ts">
 import { defineAsyncComponent, markRaw, toRaw } from 'vue'
-import { toNative, Component, Prop, Watch, Vue } from 'vue-facing-decorator'
+import {
+  toNative,
+  Component,
+  Inject,
+  Prop,
+  Watch,
+  Vue,
+} from 'vue-facing-decorator'
 import {
   AttributesMap,
   IEntityRef,
@@ -283,6 +290,7 @@ import type {
   IRowLoadState,
   IUserViewArguments,
 } from '@/user_views/combined'
+import { watchView, unwatchView } from '@/user_views/realtime'
 import { CombinedUserView } from '@/user_views/combined'
 import {
   fetchRequestLinesNumberAttributes,
@@ -397,6 +405,9 @@ const getEagerLoadState = (): IRowLoadState => ({
 
 const loadingState: IUserViewLoading = { state: 'loading', args: null }
 
+let changeSequence = 0
+const realtimeParent = Symbol('realtimeParent')
+
 /* This is enclosing component, which runs Vuex actions to load actual user view data, manages lifetime of
  * user views themselves etc. For instance, it ensures smooth reloading of components when user view data is
  * reloaded.
@@ -412,6 +423,9 @@ const loadingState: IUserViewLoading = { state: 'loading', args: null }
  *      selected table rows selected when the table is reloaded, even when new rows were added).
  */
 @Component({
+  provide(this: UserView) {
+    return { [realtimeParent]: () => this.renderingRealtime }
+  },
   emits: [
     'goto',
     'goto-previous',
@@ -510,6 +524,7 @@ export class UserView extends Vue {
   }
 
   unmounted() {
+    unwatchView(this.uid)
     if (this.state.state === 'show') {
       void this.resetAllAddedEntries(this.state.uv)
       this.removeStagingHandler(this.uid)
@@ -1022,8 +1037,51 @@ export class UserView extends Vue {
     current.uv.attributes = { ...current.uv.attributes, ...attributes }
   }
 
+  @Inject({ from: realtimeParent, default: null })
+  private parentRefreshing!: (() => boolean) | null
+
+  renderingRealtime = false
+
+  private editingView() {
+    const active = document.activeElement
+    return (
+      this.submitPromise !== null ||
+      !this.$store.state.staging.current.isScopeEmpty(this.scope) ||
+      (active?.matches('input, textarea, select, [contenteditable="true"]') &&
+        this.$el.contains(active))
+    )
+  }
+
+  private async refreshRealtime(schemaChanged: boolean) {
+    if (this.nextUv || this.editingView()) return
+    await this.reload({ realtime: true, schemaChanged })
+  }
+
+  private animateRealtime(change: string, fallback: boolean) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const root = this.$el as HTMLElement
+    const cells = root.querySelectorAll(`[data-realtime-change="${change}"]`)
+    if (cells.length === 0 && fallback) {
+      root.animate([{ opacity: 0.75 }, { opacity: 1 }], 300)
+    }
+    cells.forEach((cell) => {
+      cell.animate(
+        [
+          {
+            boxShadow:
+              'inset 0 0 0 100vmax color-mix(in srgb, currentColor 16%, transparent)',
+          },
+          { boxShadow: 'inset 0 0 0 100vmax transparent' },
+        ],
+        { duration: 1200, easing: 'ease-out' },
+      )
+    })
+  }
+
   private reload(
     options: {
+      realtime?: boolean
+      schemaChanged?: boolean
       differentComponent?: boolean
       formModeChange?: boolean
       loadNextChunk?: boolean
@@ -1130,6 +1188,10 @@ export class UserView extends Vue {
         ) {
           allFetched = true
         }
+        if (options.realtime && this.editingView()) {
+          this.nextUv = null
+          return
+        }
         const newType = userViewType(uvData.attributes)
         if (newType.type === 'component') {
           if (
@@ -1157,6 +1219,11 @@ export class UserView extends Vue {
             uvData = await fetchUserViewData(this.$store, args)
           }
 
+          if (pending.ref !== this.nextUv) return
+          if (options.realtime && this.editingView()) {
+            this.nextUv = null
+            return
+          }
           let oldArgs: IUserViewArguments | null = null
           let oldLocal: ICombinedUserViewAny | null = null
           let rowLoadState: IRowLoadState
@@ -1164,6 +1231,7 @@ export class UserView extends Vue {
           if (this.state.state === 'show') {
             oldArgs = this.state.uv.args
             if (
+              !options.schemaChanged &&
               argsAreCompatible(args, this.state.uv.args) &&
               this.state.componentName === newType.component
             ) {
@@ -1193,7 +1261,9 @@ export class UserView extends Vue {
           }
 
           rowLoadState ??= getEagerLoadState()
+          const change = options.realtime ? String(++changeSequence) : undefined
           const uv = new CombinedUserView({
+            realtimeChange: change,
             store: this.$store,
             defaultRawValues: this.defaultValues,
             oldLocal,
@@ -1212,6 +1282,26 @@ export class UserView extends Vue {
             component: markRaw(component),
             autoSaved: options?.autoSaved ?? false,
           })
+          const snapshot = uvData.realtime
+          watchView(
+            this.$store,
+            this.uid,
+            snapshot && uvData.attributes.realtime === false
+              ? { schema: snapshot.schema, topics: {} }
+              : snapshot,
+            (schemaChanged) => this.refreshRealtime(schemaChanged),
+          )
+          if (change) {
+            this.renderingRealtime = true
+            const fallback =
+              !!options.schemaChanged ||
+              oldLocal?.rows?.length !== uv.rows?.length ||
+              !['Table', 'Form'].includes(newType.component)
+            void this.$nextTick(() => {
+              this.renderingRealtime = false
+              this.animateRealtime(change, fallback)
+            })
+          }
           // Don't reset argument editor state if we didn't switch user views.
           if (!oldLocal && !options.formModeChange) {
             this.scrollToTop()
@@ -1254,6 +1344,15 @@ export class UserView extends Vue {
         if (abortController.signal.aborted) return
 
         if (pending.ref === this.nextUv) {
+          if (
+            options.realtime &&
+            (!(e instanceof UserViewError) ||
+              e.body.error === 'networkFailure' ||
+              e.body.error === 'rateExceeded')
+          ) {
+            this.nextUv = null
+            throw e
+          }
           if (!options.formModeChange) {
             this.setState({
               state: 'error',
@@ -1300,6 +1399,7 @@ export class UserView extends Vue {
         handler: state.uv,
       })
     } else {
+      unwatchView(this.uid)
       this.removeStagingHandler(this.uid)
     }
   }
@@ -1329,7 +1429,10 @@ export class UserView extends Vue {
   }
 
   @Watch('args', { deep: true, immediate: true })
-  private argsChanged() {
+  private argsChanged(args: IUserViewArguments, previous?: IUserViewArguments) {
+    // A parent refresh recreates nested argument objects. Each child has its own subscription.
+    if (previous && this.parentRefreshing?.() && deepEquals(args, previous))
+      return
     this.formModeOverride = null
     void this.reload({ differentComponent: true })
   }
