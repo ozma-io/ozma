@@ -113,7 +113,6 @@ fi
 
 if [[ "$BUILD_DB" == true ]]; then
   require_cmd file
-  require_cmd git
   require_cmd dotnet
 
   if [[ ! -d "$OZMADB_LOCAL_DIR" ]]; then
@@ -126,8 +125,8 @@ if [[ "$BUILD_DB" == true ]]; then
     exit 1
   fi
 
-  if [[ ! -d "$OZMADB_LOCAL_DIR/.git" ]]; then
-    echo "Error: git repository not found: $OZMADB_LOCAL_DIR/.git" >&2
+  if [[ ! -f "$OZMADB_LOCAL_DIR/OzmaDB/OzmaDB.fsproj" ]]; then
+    echo "Error: OzmaDB project not found in $OZMADB_LOCAL_DIR" >&2
     exit 1
   fi
 
@@ -141,17 +140,20 @@ if [[ "$BUILD_DB" == true ]]; then
   fi
 
   log "Building OzmaDB binaries from source..."
-  rm -rf "$OZMADB_LOCAL_DIR/out/ozmadb"
-  if [[ -n "$OZMADB_RUNTIME_ID" ]]; then
-    dotnet publish "$OZMADB_LOCAL_DIR/OzmaDB/OzmaDB.fsproj" \
-      -c Release \
-      -o "$OZMADB_LOCAL_DIR/out/ozmadb" \
-      -p:RuntimeIdentifier="$OZMADB_RUNTIME_ID"
-  else
-    dotnet publish "$OZMADB_LOCAL_DIR/OzmaDB/OzmaDB.fsproj" \
-      -c Release \
-      -o "$OZMADB_LOCAL_DIR/out/ozmadb"
-  fi
+  (
+    cd "$OZMADB_LOCAL_DIR"
+    project="OzmaDB/OzmaDB.fsproj"
+    # The project already targets linux-x64. A global RID would also change the
+    # restore graph of the referenced libraries and invalidate their lockfiles.
+    if [[ -n "$OZMADB_RUNTIME_ID" && "$OZMADB_RUNTIME_ID" != linux-x64 ]]; then
+      set -- --runtime "$OZMADB_RUNTIME_ID"
+    else
+      set --
+    fi
+    dotnet restore "$project" --locked-mode "$@"
+    rm -rf out/ozmadb
+    dotnet publish "$project" --no-restore -c Release -o out/ozmadb "$@"
+  )
 
   if [[ -z "$OZMADB_DOCKER_PLATFORM" ]]; then
     if [[ ! -f "$OZMADB_BIN_PATH" ]]; then
@@ -179,11 +181,6 @@ if [[ "$BUILD_DB" == true ]]; then
     -f "$OZMADB_LOCAL_DIR/docker/Dockerfile" \
     -t "$OZMADB_LOCAL_IMAGE" \
     "$OZMADB_LOCAL_DIR"
-
-  log "Reverting generated lockfile changes in ozmadb..."
-  git -C "$OZMADB_LOCAL_DIR" restore \
-    OzmaDBSchema/packages.lock.json \
-    OzmaUtils/packages.lock.json
 fi
 
 UI_BUILD_CONTEXT="$ROOT_DIR"
