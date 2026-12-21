@@ -82,3 +82,100 @@ test('nested views share a socket and opt out of data changes independently', as
   socket.send(JSON.stringify(snapshot()))
   await expect(page.getByText('paused2', { exact: true })).toBeVisible()
 })
+
+test('socket patches update, move and remove rows without fetching the page again', async ({
+  page,
+}) => {
+  test.skip(!process.env.E2E_REALTIME, 'Requires a local UI without login')
+  const snapshot = (revision) => ({
+    schema: 1,
+    topics: { users: revision },
+    cursor: 'page-' + revision,
+  })
+  const row = (value) => ({ domainId: 0, values: [{ value }] })
+  const attrs = {
+    attributes: { type: 'table' },
+    columnAttributes: [{}],
+    argumentAttributes: {},
+  }
+  let reads = 0
+  let socket
+  let cursor
+  await page.route('**/views/realtime-ticket', (route) =>
+    route.fulfill({ json: { ticket: 'test' } }),
+  )
+  await page.routeWebSocket('**/views/realtime', (ws) => {
+    ws.onMessage((message) => {
+      if (message === 'test') return
+      const request = JSON.parse(message)
+      socket = ws
+      cursor = request.cursors[0]
+    })
+  })
+  await page.route('**/views/by_name/rt_test/delta/entries', (route) => {
+    expect(route.request().postDataJSON().realtimeRows).toBe(true)
+    reads++
+    return route.fulfill({
+      json: {
+        realtime: snapshot(reads === 1 ? 0 : 3),
+        info: {
+          arguments: [],
+          attributeTypes: {},
+          rowAttributeTypes: {},
+          domains: { 0: {} },
+          columns: [
+            {
+              name: 'label',
+              valueType: { type: 'string' },
+              attributeTypes: {},
+              cellAttributeTypes: {},
+            },
+          ],
+        },
+        result: {
+          ...attrs,
+          rows: reads === 1 ? [row('first'), row('second')] : [row('restored')],
+        },
+      },
+    })
+  })
+  await page.goto('/views/rt_test/delta')
+  await expect.poll(() => cursor).toBe('page-0')
+  const patch = (revision, changes) =>
+    JSON.stringify({
+      cursor: 'page-' + (revision - 1),
+      realtime: snapshot(revision),
+      patch: { ...attrs, ...changes },
+    })
+  const first = patch(1, {
+    length: 3,
+    moves: [
+      [0, 1],
+      [1, 0],
+    ],
+    rows: [{ index: 2, row: row('added') }],
+  })
+  socket.send(JSON.stringify({ schema: 1, topics: { users: 1 } }))
+  socket.send(first)
+  await expect.poll(() => cursor).toBe('page-1')
+  const labels = page.locator('td.table-td')
+  await expect(labels).toHaveText(['second', 'first', 'added'])
+  socket.close()
+  const closed = socket
+  await expect.poll(() => socket !== closed).toBe(true)
+  expect(cursor).toBe('page-1')
+  socket.send(
+    patch(2, {
+      length: 2,
+      moves: [[0, 2]],
+      rows: [{ index: 1, row: row('changed') }],
+    }),
+  )
+  await expect.poll(() => cursor).toBe('page-2')
+  socket.send(first)
+  await expect(labels).toHaveText(['added', 'changed'])
+  expect(reads).toBe(1)
+  socket.send(JSON.stringify({ fallback: cursor }))
+  await expect(labels).toHaveText(['restored'])
+  expect(reads).toBe(2)
+})

@@ -287,6 +287,7 @@ import {
 } from '@/links'
 import type {
   ICombinedUserViewAny,
+  ICombinedUserViewDataParams,
   IRowLoadState,
   IUserViewArguments,
 } from '@/user_views/combined'
@@ -1052,9 +1053,12 @@ export class UserView extends Vue {
     )
   }
 
-  private async refreshRealtime(schemaChanged: boolean) {
+  private async refreshRealtime(
+    schemaChanged: boolean,
+    data?: ICombinedUserViewDataParams,
+  ) {
     if (this.nextUv || this.editingView()) return
-    await this.reload({ realtime: true, schemaChanged })
+    await this.reload({ realtime: true, schemaChanged, data })
   }
 
   private animateRealtime(change: string, fallback: boolean) {
@@ -1082,6 +1086,7 @@ export class UserView extends Vue {
     options: {
       realtime?: boolean
       schemaChanged?: boolean
+      data?: ICombinedUserViewDataParams
       differentComponent?: boolean
       formModeChange?: boolean
       loadNextChunk?: boolean
@@ -1158,13 +1163,16 @@ export class UserView extends Vue {
           chunk: { limit, search },
           signal: abortController.signal,
         }
-        let uvData = await fetchUserViewData(this.$store, args, opts)
+        let uvData =
+          options.data ??
+          (await fetchUserViewData(this.$store, args, opts, true))
 
         if (pending.ref !== this.nextUv) return
 
         // If the view has a lazy_load.per_page larger than our initial limit,
         // re-fetch with the correct limit so the first page is fully loaded.
         if (
+          !options.data &&
           limit !== undefined &&
           uvData.rows !== null &&
           uvData.rows.length >= limit
@@ -1176,7 +1184,7 @@ export class UserView extends Vue {
               chunk: { limit: perPage, search },
               signal: abortController.signal,
             }
-            uvData = await fetchUserViewData(this.$store, args, opts2)
+            uvData = await fetchUserViewData(this.$store, args, opts2, true)
             if (pending.ref !== this.nextUv) return
             limit = perPage
           }
@@ -1215,8 +1223,8 @@ export class UserView extends Vue {
 
           const handler = component.handler ?? baseUserViewHandler
 
-          if (!allFetched && !component.useLazyLoad) {
-            uvData = await fetchUserViewData(this.$store, args)
+          if (!options.data && !allFetched && !component.useLazyLoad) {
+            uvData = await fetchUserViewData(this.$store, args, undefined, true)
           }
 
           if (pending.ref !== this.nextUv) return
@@ -1262,6 +1270,16 @@ export class UserView extends Vue {
 
           rowLoadState ??= getEagerLoadState()
           const change = options.realtime ? String(++changeSequence) : undefined
+          // CombinedUserView mutates wire rows (dates, references and staged edits).
+          // Keep a pristine baseline for the next socket patch.
+          const input =
+            uvData.realtime?.cursor && uvData.attributes.realtime !== false
+              ? {
+                  ...uvData,
+                  info: structuredClone(uvData.info),
+                  rows: uvData.rows?.map((row) => structuredClone(row)) ?? null,
+                }
+              : uvData
           const uv = new CombinedUserView({
             realtimeChange: change,
             store: this.$store,
@@ -1269,7 +1287,7 @@ export class UserView extends Vue {
             oldLocal,
             handler,
             rowLoadState,
-            ...uvData,
+            ...input,
           })
           this.setStagingHandler({
             key: this.uid,
@@ -1282,14 +1300,8 @@ export class UserView extends Vue {
             component: markRaw(component),
             autoSaved: options?.autoSaved ?? false,
           })
-          const snapshot = uvData.realtime
-          watchView(
-            this.$store,
-            this.uid,
-            snapshot && uvData.attributes.realtime === false
-              ? { schema: snapshot.schema, topics: {} }
-              : snapshot,
-            (schemaChanged) => this.refreshRealtime(schemaChanged),
+          watchView(this.$store, this.uid, uvData, (schemaChanged, data) =>
+            this.refreshRealtime(schemaChanged, data),
           )
           if (change) {
             this.renderingRealtime = true

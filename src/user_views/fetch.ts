@@ -35,6 +35,7 @@ export const fetchUserViewData = async (
   store: Store<any>,
   args: IUserViewArguments,
   opts: IEntriesRequestOpts = defaultViewOpts,
+  realtimeRows = false,
 ): Promise<ICombinedUserViewDataParams> => {
   try {
     const source = args.source
@@ -76,7 +77,11 @@ export const fetchUserViewData = async (
         }
         // Counting all matching rows doubles the query cost, so ask the server to skip it and
         // fetch the count separately — see `fetchRequestLinesNumberAttributes`.
-        reqOpts = { ...reqOpts, deferRequestLinesNumber: true } as any
+        reqOpts = {
+          ...reqOpts,
+          deferRequestLinesNumber: true,
+          realtimeRows,
+        } as any
         // Always recompile user views if development mode is enabled.
         if (developmentMode) {
           reqOpts = { ...reqOpts, forceRecompile: true } as any
@@ -96,6 +101,7 @@ export const fetchUserViewData = async (
           args,
           realtime: (res as { realtime?: RealtimeSnapshot }).realtime,
           info: res.info,
+          realtimeLimit: opts.chunk?.limit,
           attributes: res.result.attributes,
           columnAttributes: res.result.columnAttributes,
           argumentAttributes: res.result.argumentAttributes,
@@ -114,11 +120,10 @@ export const fetchUserViewData = async (
           'callApi',
           {
             func: (api: FunDBAPI) =>
-              api.getAnonymousUserView(
-                source.query,
-                args.args ?? undefined,
-                opts,
-              ),
+              api.getAnonymousUserView(source.query, args.args ?? undefined, {
+                ...opts,
+                realtimeRows,
+              } as IEntriesRequestOpts),
           },
           { root: true },
         )
@@ -126,6 +131,7 @@ export const fetchUserViewData = async (
           args,
           realtime: (res as { realtime?: RealtimeSnapshot }).realtime,
           info: res.info,
+          realtimeLimit: opts.chunk?.limit,
           attributes: res.result.attributes,
           columnAttributes: res.result.columnAttributes,
           argumentAttributes: res.result.argumentAttributes,

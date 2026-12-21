@@ -1,16 +1,25 @@
 import type { Store } from 'vuex'
+import type { ICombinedUserViewDataParams } from './combined'
+import { applyRowUpdate, type RowUpdate } from './realtime_rows'
+import { deepEquals } from '@/utils'
 import { apiUrl } from '@/api'
 import { clearFieldAttributesCache } from '@/field_attributes'
 import { clearSessionCache } from '@/session_cache'
 
 export interface RealtimeSnapshot {
+  cursor?: string
   schema: number
   topics: Record<string, number>
 }
 
 interface Subscription {
   snapshot: RealtimeSnapshot
-  refresh: (schemaChanged: boolean) => Promise<void>
+  base?: ICombinedUserViewDataParams
+  pending?: ICombinedUserViewDataParams
+  refresh: (
+    schemaChanged: boolean,
+    data?: ICombinedUserViewDataParams,
+  ) => Promise<void>
   timer?: number
   schemaChanged?: boolean
 }
@@ -27,7 +36,11 @@ function schedule(id: string, view: Subscription, wait = 250) {
   const run = async () => {
     if (views.get(id) !== view) return
     try {
-      if (!document.hidden) await view.refresh(!!view.schemaChanged)
+      if (!document.hidden)
+        await view.refresh(
+          !!view.schemaChanged,
+          view.schemaChanged ? undefined : view.pending,
+        )
       wait = 500
     } catch (error) {
       console.warn('Realtime refresh failed', error)
@@ -40,7 +53,39 @@ function schedule(id: string, view: Subscription, wait = 250) {
   view.timer = window.setTimeout(() => void run(), wait)
 }
 
-function update(store: Store<any>, current: RealtimeSnapshot) {
+function update(
+  store: Store<any>,
+  current: RealtimeSnapshot | RowUpdate | { fallback: string },
+) {
+  if ('patch' in current || 'fallback' in current) {
+    const cursor = 'patch' in current ? current.cursor : current.fallback
+    for (const [id, view] of views) {
+      if (!view.base || view.snapshot.cursor !== cursor || view.schemaChanged)
+        continue
+      view.pending =
+        'patch' in current ? applyRowUpdate(view.base, current) : undefined
+      const next = view.pending
+      if (
+        next &&
+        'patch' in current &&
+        !view.base.deferredRequestLinesNumber &&
+        !current.patch.rows.length &&
+        !current.patch.moves.length &&
+        next.rows?.length === view.base.rows?.length &&
+        deepEquals(next.attributes, view.base.attributes) &&
+        deepEquals(next.columnAttributes, view.base.columnAttributes) &&
+        deepEquals(next.argumentAttributes, view.base.argumentAttributes)
+      ) {
+        view.snapshot = current.realtime
+        view.base = next
+        view.pending = undefined
+        sync()
+      } else {
+        schedule(id, view, 0)
+      }
+    }
+    return
+  }
   for (const [id, view] of views) {
     const { schema, topics } = view.snapshot
     if (schema !== current.schema) {
@@ -54,6 +99,7 @@ function update(store: Store<any>, current: RealtimeSnapshot) {
       view.schemaChanged = true
       schedule(id, view)
     } else if (
+      !view.snapshot.cursor &&
       Object.entries(topics).some(([key, rev]) => {
         const latest = current.topics[key]
         return latest === -1 || latest > rev
@@ -67,11 +113,17 @@ function update(store: Store<any>, current: RealtimeSnapshot) {
 function sync() {
   if (socket?.readyState !== WebSocket.OPEN) return
   const topics = new Set<string>()
+  const cursors: string[] = []
   for (const { snapshot } of views.values()) {
+    if (snapshot.cursor) cursors.push(snapshot.cursor)
     for (const key of Object.keys(snapshot.topics)) topics.add(key)
   }
   // The server replies with current revisions, including on reconnect.
-  socket.send(JSON.stringify([...topics]))
+  socket.send(
+    JSON.stringify(
+      cursors.length ? { topics: [...topics], cursors } : [...topics],
+    ),
+  )
 }
 
 function reconnect(store: Store<any>) {
@@ -125,15 +177,27 @@ async function connect(store: Store<any>) {
 export function watchView(
   store: Store<any>,
   id: string,
-  snapshot: RealtimeSnapshot | undefined,
+  data: ICombinedUserViewDataParams,
   refresh: Subscription['refresh'],
 ) {
+  const snapshot = data.realtime
   if (!snapshot) {
     unwatchView(id)
     return
   }
   window.clearTimeout(views.get(id)?.timer)
-  views.set(id, { snapshot, refresh })
+  if (data.attributes.realtime === false) {
+    views.set(id, {
+      snapshot: { schema: snapshot.schema, topics: {} },
+      refresh,
+    })
+  } else {
+    views.set(id, {
+      snapshot,
+      refresh,
+      base: snapshot.cursor ? data : undefined,
+    })
+  }
   if (socket) sync()
   else void connect(store)
 }
