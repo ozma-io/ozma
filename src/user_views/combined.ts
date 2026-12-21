@@ -33,6 +33,7 @@ import {
   equalEntityRef,
   IUpdatedValue,
   valueFromRaw,
+  valueEquals,
   valueIsNull,
   valueToText,
 } from '@/values'
@@ -43,6 +44,7 @@ import {
   IReferencedField,
 } from '@/state/entries'
 
+import type { RealtimeSnapshot } from './realtime'
 import { IEntitiesState } from '../state/entities'
 
 export interface IValueInfo {
@@ -53,6 +55,7 @@ export interface IValueInfo {
 }
 
 export interface ICombinedValue extends IExecutedValue {
+  realtimeChange?: string
   // `undefined` here means that value didn't pass validation
   value: unknown
   // See `values.ts` for explanation of this. The idea is to use `rawValue` everywhere when it's defined,
@@ -586,6 +589,7 @@ export interface IUserViewHandler<ValueT, RowT, ViewT> {
 }
 
 export interface ICombinedUserViewDataParams extends ICommonUserViewData {
+  realtime?: RealtimeSnapshot
   complete: boolean
   // Server skipped `request_lines_number()`; the count has to be fetched separately.
   deferredRequestLinesNumber?: boolean
@@ -595,6 +599,7 @@ export interface ICombinedUserViewParams<T>
   extends ICombinedUserViewDataParams {
   store: Store<any>
   defaultRawValues: Record<string, any>
+  realtimeChange?: string
   oldLocal: ICombinedUserViewT<T> | null
   rowLoadState: IRowLoadState
   handler: T
@@ -852,6 +857,19 @@ export class CombinedUserView<
         )
         row.values.forEach((value, colI) => {
           const oldValue = oldRow?.values[colI]
+          if (
+            params.realtimeChange &&
+            oldLocal &&
+            (!oldValue ||
+              value.pun !== oldValue.pun ||
+              !valueEquals(
+                this.info.columns[colI].valueType,
+                value.value,
+                oldValue.value,
+              ))
+          ) {
+            value.realtimeChange = params.realtimeChange
+          }
           value.extra = this.handler.createLocalValue(
             this,
             rowI,
