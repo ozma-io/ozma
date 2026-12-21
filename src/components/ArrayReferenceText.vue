@@ -49,7 +49,8 @@ class ArrayReferenceText extends BaseEntriesView {
 
   @Watch('ids', { immediate: true, deep: true })
   loadNames() {
-    if (this.ids.length > 0) void this.fetchEntriesByIds(this.entriesRef, this.ids)
+    if (this.ids.length > 0)
+      void this.fetchEntriesByIds(this.entriesRef, this.ids)
   }
 
   protected onEntriesReset() {
@@ -68,8 +69,8 @@ export default toNative(ArrayReferenceText)
 }
 
 .array-reference-chip {
-  padding: 0 0.4rem;
   border-radius: 0.5rem;
+  padding: 0 0.4rem;
   white-space: nowrap;
 
   &.pending {
