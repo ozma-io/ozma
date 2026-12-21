@@ -1,0 +1,7 @@
+# Inert template: the main Caddyfile imports *.caddy, not *.caddy.example.
+# Replace the placeholder with the freshly verified, nonempty Docker host
+# gateway:81 before activation; Caddy validation does not establish availability.
+# Validate the complete Caddyfile before installing this as order-form.caddy.
+handle /order-form {
+	reverse_proxy __GOGOL_ORDER_FORM_UPSTREAM__
+}
