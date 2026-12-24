@@ -193,30 +193,41 @@ stage_docker_install() {
 
 stage_docker_install
 
-REPO_URL="https://github.com/vientooscuro/ozma.git"
+# The server builds the same branch of the same repository as this checkout.
+REPO_URL="${OZMA_REPO_URL:-$(git remote get-url origin)}"
+# Servers usually have no GitHub SSH key.
+if [[ "$REPO_URL" == git@github.com:* ]]; then
+  REPO_URL="https://github.com/${REPO_URL#git@github.com:}"
+fi
+REPO_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 
 stage_deploy_repo() {
   info "\n==> Stage 3: Deploy repo"
 
   if [[ "$DEPLOY_MODE" == "remote" ]]; then
-    local current_branch
-    current_branch="$(git rev-parse --abbrev-ref HEAD)"
-    info "Pushing branch '$current_branch' to origin..."
-    git push origin "$current_branch" \
+    info "Pushing branch '$REPO_BRANCH' to origin..."
+    git push origin "$REPO_BRANCH" \
       || fail "git push failed. Make sure you have push access."
     ok "Pushed to origin"
   fi
 
-  run_script_on_server << 'REMOTE_SCRIPT'
+  {
+    printf 'repo_url=%q\nrepo_branch=%q\n' "$REPO_URL" "$REPO_BRANCH"
+    cat << 'REMOTE_SCRIPT'
     set -euo pipefail
     if [ -d "$HOME/ozma/.git" ]; then
-      echo "Repo exists, pulling..."
-      git -C "$HOME/ozma" pull
+      echo "Repo exists, updating..."
+      git -C "$HOME/ozma" remote set-url origin "$repo_url"
+      git -C "$HOME/ozma" fetch origin "$repo_branch"
+      git -C "$HOME/ozma" checkout "$repo_branch" 2>/dev/null \
+        || git -C "$HOME/ozma" checkout -b "$repo_branch" FETCH_HEAD
+      git -C "$HOME/ozma" merge --ff-only FETCH_HEAD
     else
       echo "Cloning repo..."
-      git clone https://github.com/vientooscuro/ozma.git "$HOME/ozma"
+      git clone --branch "$repo_branch" "$repo_url" "$HOME/ozma"
     fi
 REMOTE_SCRIPT
+  } | run_script_on_server
 
   ok "Repo deployed"
 }
@@ -338,8 +349,8 @@ kc_get_admin_token() {
   local response
   response=$(curl -fsS \
     -d "client_id=admin-cli" \
-    -d "username=${ADMIN_EMAIL}" \
-    -d "password=${ADMIN_PASSWORD}" \
+    --data-urlencode "username=${ADMIN_EMAIL}" \
+    --data-urlencode "password=${ADMIN_PASSWORD}" \
     -d "grant_type=password" \
     "${base_url}/auth/realms/master/protocol/openid-connect/token") \
     || fail "Could not obtain Keycloak admin token. Check ADMIN_EMAIL/ADMIN_PASSWORD."
@@ -363,12 +374,15 @@ stage_provision_users() {
   info "6b: Checking for ozma user in Keycloak realm 'ozma'..."
 
   local encoded_email
-  encoded_email=$(python3 -c "import urllib.parse; print(urllib.parse.quote('${OZMA_USER_EMAIL}'))")
+  encoded_email=$(OZMA_USER_EMAIL="$OZMA_USER_EMAIL" python3 -c '
+import os, urllib.parse
+print(urllib.parse.quote(os.environ["OZMA_USER_EMAIL"], safe=""))
+')
 
   local existing_users
   existing_users=$(curl -fsS \
     -H "Authorization: Bearer ${KC_ADMIN_TOKEN}" \
-    "${base_url}/auth/admin/realms/ozma/users?email=${encoded_email}") \
+    "${base_url}/auth/admin/realms/ozma/users?email=${encoded_email}&exact=true") \
     || fail "Failed to query Keycloak users"
 
   local user_count
@@ -380,15 +394,16 @@ stage_provision_users() {
   else
     info "Creating user ${OZMA_USER_EMAIL} in realm ozma..."
     local create_body
-    create_body=$(python3 -c "
-import json
+    create_body=$(OZMA_USER_EMAIL="$OZMA_USER_EMAIL" python3 -c '
+import json, os
+email = os.environ["OZMA_USER_EMAIL"]
 print(json.dumps({
-  'username': '${OZMA_USER_EMAIL}',
-  'email': '${OZMA_USER_EMAIL}',
-  'enabled': True,
-  'emailVerified': True
+  "username": email,
+  "email": email,
+  "enabled": True,
+  "emailVerified": True
 }))
-")
+')
     local create_http_code
     create_http_code=$(curl -fsS -o /dev/null -w "%{http_code}" \
       -X POST \
@@ -403,7 +418,7 @@ print(json.dumps({
     local user_data
     user_data=$(curl -fsS \
       -H "Authorization: Bearer ${KC_ADMIN_TOKEN}" \
-      "${base_url}/auth/admin/realms/ozma/users?email=${encoded_email}") \
+      "${base_url}/auth/admin/realms/ozma/users?email=${encoded_email}&exact=true") \
       || fail "Failed to fetch newly created user"
     KC_OZMA_USER_ID=$(echo "$user_data" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
     [[ -n "$KC_OZMA_USER_ID" ]] || fail "Could not get user ID after creation"
@@ -414,14 +429,14 @@ print(json.dumps({
   # Set password (always, even if user existed — ensures correct password)
   info "Setting password for Keycloak user..."
   local password_body
-  password_body=$(python3 -c "
-import json
+  password_body=$(OZMA_USER_PASSWORD="$OZMA_USER_PASSWORD" python3 -c '
+import json, os
 print(json.dumps({
-  'type': 'password',
-  'value': '${OZMA_USER_PASSWORD}',
-  'temporary': False
+  "type": "password",
+  "value": os.environ["OZMA_USER_PASSWORD"],
+  "temporary": False
 }))
-")
+')
   curl -fsS \
     -X PUT \
     -H "Authorization: Bearer ${KC_ADMIN_TOKEN}" \
@@ -439,8 +454,8 @@ print(json.dumps({
   local token_response
   token_response=$(curl -fsS \
     -d "client_id=ozma" \
-    -d "username=${ADMIN_EMAIL}" \
-    -d "password=${ADMIN_PASSWORD}" \
+    --data-urlencode "username=${ADMIN_EMAIL}" \
+    --data-urlencode "password=${ADMIN_PASSWORD}" \
     -d "grant_type=password" \
     "${base_url}/auth/realms/ozma/protocol/openid-connect/token") \
     || fail "Could not obtain ozma realm token for admin."
@@ -449,12 +464,12 @@ print(json.dumps({
 
   # Check if user already exists in public.users
   local query_body
-  query_body=$(python3 -c "
-import json
-print(json.dumps({
-  'query': \"SELECT id FROM public.users WHERE name = '\" + '${OZMA_USER_EMAIL}'.replace(\"'\", \"''\") + \"' LIMIT 1\"
-}))
-")
+  query_body=$(OZMA_USER_EMAIL="$OZMA_USER_EMAIL" python3 -c '
+import json, os
+quote = chr(39)
+name = quote + os.environ["OZMA_USER_EMAIL"].replace(quote, quote * 2) + quote
+print(json.dumps({"query": f"SELECT id FROM public.users WHERE name = {name} LIMIT 1"}))
+')
   local existing_ozma_user
   existing_ozma_user=$(curl -fsS \
     -X POST \
@@ -477,22 +492,22 @@ print(len(rows))
   else
     info "Inserting ${OZMA_USER_EMAIL} into public.users..."
     local insert_body
-    insert_body=$(python3 -c "
-import json
+    insert_body=$(OZMA_USER_EMAIL="$OZMA_USER_EMAIL" python3 -c '
+import json, os
 print(json.dumps({
-  'operations': [{
-    'type': 'insert',
-    'entity': {'schema': 'public', 'name': 'users'},
-    'fields': {
-      'name': '${OZMA_USER_EMAIL}',
-      'description': '',
-      'is_enabled': True,
-      'is_root': False,
-      'metadata': {}
+  "operations": [{
+    "type": "insert",
+    "entity": {"schema": "public", "name": "users"},
+    "fields": {
+      "name": os.environ["OZMA_USER_EMAIL"],
+      "description": "",
+      "is_enabled": True,
+      "is_root": False,
+      "metadata": {}
     }
   }]
 }))
-")
+')
     local insert_http_code
     insert_http_code=$(curl -fsS -o /dev/null -w "%{http_code}" \
       -X POST \

@@ -62,7 +62,6 @@
       "clientId": "ozmadb",
       "enabled": true,
       "clientAuthenticatorType": "client-secret",
-      "secret": "cKIu9citwiEBBJjZkMaKVoinzxGOb37h",
       "redirectUris": [
         "{EXTERNAL_ORIGIN}/*"
       ],
