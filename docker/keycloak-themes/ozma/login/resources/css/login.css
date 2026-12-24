@@ -1,0 +1,1004 @@
+/*
+ * Ozma login theme.
+ *
+ * Mirrors the "glass" look of the Ozma UI (src/styles/style.scss): warm paper
+ * background with soft colour glows, a frosted card, teal accent, Manrope for
+ * text and Space Grotesk for headings. Follows the system light/dark setting.
+ *
+ * Class names come from theme.properties; ids (#kc-*) come from the stock
+ * Keycloak templates this theme inherits.
+ */
+
+/* ── Fonts (bundled, no CDN) ─────────────────────────────────────────────── */
+
+@font-face {
+    font-family: 'Manrope';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 200 800;
+    src: url('../fonts/manrope-cyrillic-wght-normal.woff2') format('woff2');
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+    font-family: 'Manrope';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 200 800;
+    src: url('../fonts/manrope-latin-wght-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+        U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Latin only: Cyrillic headings fall through to Manrope, same as in the app. */
+@font-face {
+    font-family: 'Space Grotesk';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 300 700;
+    src: url('../fonts/space-grotesk-latin-wght-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+        U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ── Tokens ──────────────────────────────────────────────────────────────── */
+
+:root {
+    color-scheme: light dark;
+
+    --bg: #f6f4ef;
+    --ink: #1f1f1f;
+    --text-soft: #3f3b35;
+    --muted: #6f6a62;
+    --accent: #0f766e;
+    --accent-strong: #0b5e58;
+    --accent-ink: #ffffff;
+    --line: rgb(196 182 163 / 32%);
+
+    --glow-1: #fde68a;
+    --glow-2: #a7f3d0;
+    --glow-3: rgb(61 184 200 / 55%);
+    --glow-4: rgb(255 138 138 / 42%);
+
+    --card-bg: rgb(255 255 255 / 58%);
+    --card-border: rgb(255 255 255 / 78%);
+    --card-shadow: 0 24px 60px rgb(28 23 15 / 12%);
+
+    --input-bg: rgb(255 255 255 / 55%);
+    --input-border: rgb(33 133 160 / 30%);
+    --input-shadow: inset 0 1px 0 rgb(255 255 255 / 85%), 0 1px 4px rgb(28 23 15 / 5%);
+    --input-focus-bg: rgb(235 249 251 / 85%);
+    --input-focus-border: rgb(33 133 160 / 65%);
+    --focus-ring: rgb(61 184 200 / 28%);
+
+    --control-bg: rgb(255 255 255 / 55%);
+    --control-hover-bg: rgb(255 255 255 / 85%);
+    --menu-bg: #fffdf8;
+
+    --danger: #b42318;
+    --danger-bg: rgb(217 45 32 / 10%);
+    --warning: #8a5a00;
+    --warning-bg: rgb(246 185 65 / 22%);
+    --success: #0b6b4f;
+    --success-bg: rgb(15 118 110 / 12%);
+    --info: #1a5f7a;
+    --info-bg: rgb(61 184 200 / 16%);
+
+    --radius-card: 24px;
+    --radius-input: 12px;
+    --radius-button: 14px;
+
+    --font-body: Manrope, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
+        'Helvetica Neue', Arial, sans-serif;
+    --font-heading: 'Space Grotesk', Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+        Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #070e17;
+        --ink: #e7ecef;
+        --text-soft: #d4dee6;
+        --muted: #95a7b6;
+        --accent: #4fd6be;
+        --accent-strong: #7fe3d1;
+        --accent-ink: #052521;
+        --line: rgb(140 176 200 / 16%);
+
+        --glow-1: rgb(11 94 82 / 85%);
+        --glow-2: rgb(26 95 122 / 70%);
+        --glow-3: rgb(11 38 51 / 95%);
+        --glow-4: rgb(122 62 78 / 38%);
+
+        --card-bg: rgb(13 26 40 / 62%);
+        --card-border: rgb(169 209 232 / 16%);
+        --card-shadow: 0 30px 80px rgb(0 0 0 / 45%);
+
+        --input-bg: rgb(255 255 255 / 6%);
+        --input-border: rgb(255 255 255 / 14%);
+        --input-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+        --input-focus-bg: rgb(255 255 255 / 9%);
+        --input-focus-border: rgb(89 214 207 / 60%);
+        --focus-ring: rgb(89 214 207 / 22%);
+
+        --control-bg: rgb(255 255 255 / 7%);
+        --control-hover-bg: rgb(255 255 255 / 13%);
+        --menu-bg: #0f1e2e;
+
+        --danger: #ff9b92;
+        --danger-bg: rgb(240 68 56 / 18%);
+        --warning: #f6c765;
+        --warning-bg: rgb(246 185 65 / 16%);
+        --success: #6fe0c3;
+        --success-bg: rgb(79 214 190 / 14%);
+        --info: #8fd6e4;
+        --info-bg: rgb(61 184 200 / 16%);
+    }
+}
+
+/* ── Page ────────────────────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    height: 100%;
+    background: var(--bg);
+    -webkit-text-size-adjust: 100%;
+}
+
+body.oz-body {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+.oz-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(60% 55% at 6% 0%, var(--glow-1) 0%, transparent 62%),
+        radial-gradient(52% 52% at 96% 12%, var(--glow-2) 0%, transparent 62%),
+        radial-gradient(58% 60% at 92% 100%, var(--glow-3) 0%, transparent 64%),
+        radial-gradient(46% 50% at 0% 100%, var(--glow-4) 0%, transparent 62%),
+        var(--bg);
+}
+
+a {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+a:focus-visible,
+button:focus-visible,
+input[type='submit']:focus-visible,
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+    outline: 2px solid var(--input-focus-border);
+    outline-offset: 2px;
+}
+
+p {
+    margin: 0;
+}
+
+.oz-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+
+.oz-topbar {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 28px 32px 0;
+}
+
+.oz-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--ink);
+    font-family: var(--font-heading);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+}
+
+a.oz-brand:hover {
+    text-decoration: none;
+}
+
+.oz-brand__logo {
+    display: block;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgb(28 23 15 / 10%);
+}
+
+/* ── Card ────────────────────────────────────────────────────────────────── */
+
+.oz-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px 72px;
+}
+
+.oz-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 40px;
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-card);
+    background: var(--card-bg);
+    box-shadow: var(--card-shadow);
+    backdrop-filter: blur(40px) saturate(140%);
+    -webkit-backdrop-filter: blur(40px) saturate(140%);
+    animation: oz-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes oz-rise {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.oz-card__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+.oz-card__heading {
+    min-width: 0;
+}
+
+.oz-card h1 {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    overflow-wrap: break-word;
+}
+
+.oz-required-note {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.required {
+    color: var(--danger);
+}
+
+.oz-card__body > * + * {
+    margin-top: 20px;
+}
+
+.oz-card form > * + * {
+    margin-top: 18px;
+}
+
+/* Username shown on later steps of a multi-step login, with a "start over" link. */
+.oz-attempted {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.oz-attempted label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.oz-attempted__restart {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: var(--control-bg);
+    color: var(--muted);
+}
+
+.oz-attempted__restart:hover {
+    background: var(--control-hover-bg);
+    color: var(--ink);
+}
+
+/* ── Icons (CSS masks, tinted with currentColor) ─────────────────────────── */
+
+.oz-icon {
+    display: inline-block;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    background-color: currentColor;
+    -webkit-mask: var(--oz-icon) center / contain no-repeat;
+    mask: var(--oz-icon) center / contain no-repeat;
+}
+
+.oz-icon--eye {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+
+.oz-icon--eye-off {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M4 4l16 16'/%3E%3C/svg%3E");
+}
+
+.oz-icon--globe {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18'/%3E%3Cpath d='M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z'/%3E%3C/svg%3E");
+}
+
+.oz-icon--error {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5'/%3E%3Cpath d='M12 16.5v.01'/%3E%3C/svg%3E");
+}
+
+.oz-icon--warning {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9.5 16h-19z'/%3E%3Cpath d='M12 10v4'/%3E%3Cpath d='M12 17v.01'/%3E%3C/svg%3E");
+}
+
+.oz-icon--success {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.5l3 3 5-6'/%3E%3C/svg%3E");
+}
+
+.oz-icon--info {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.5'/%3E%3Cpath d='M12 7.5v.01'/%3E%3C/svg%3E");
+}
+
+.oz-icon--restart {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 2.6-5.9'/%3E%3Cpath d='M4 4v4.5h4.5'/%3E%3C/svg%3E");
+}
+
+.oz-icon--chevron {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
+}
+
+.oz-icon--key {
+    --oz-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='15' r='4'/%3E%3Cpath d='M11 12l8-8'/%3E%3Cpath d='M16 7l3 3'/%3E%3C/svg%3E");
+}
+
+/* ── Language switcher ───────────────────────────────────────────────────── */
+
+.oz-locale {
+    position: relative;
+    flex: none;
+}
+
+.oz-locale__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--control-bg);
+    color: var(--text-soft);
+    cursor: pointer;
+}
+
+.oz-locale__toggle .oz-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.oz-locale__toggle:hover,
+.oz-locale__toggle[aria-expanded='true'] {
+    background: var(--control-hover-bg);
+}
+
+/* Opened by Keycloak's menu-button-links.js, which sets an inline `display: block`. */
+.oz-locale__menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 10;
+    display: none;
+    min-width: 170px;
+    max-height: min(320px, calc(100vh - 200px));
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--menu-bg);
+    box-shadow: var(--card-shadow);
+    list-style: none;
+}
+
+[dir='rtl'] .oz-locale__menu {
+    right: auto;
+    left: 0;
+}
+
+.oz-locale__item {
+    display: block;
+    padding: 8px 12px;
+    border-radius: 9px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+    text-transform: capitalize;
+}
+
+.oz-locale__item:hover,
+.oz-locale__item:focus {
+    outline: none;
+    background: var(--info-bg);
+    text-decoration: none;
+}
+
+.oz-locale__item[aria-current='true'] {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+/* ── Alerts ──────────────────────────────────────────────────────────────── */
+
+.oz-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-input);
+    background: var(--info-bg);
+    color: var(--info);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.oz-alert .oz-icon {
+    margin-top: 1px;
+}
+
+.oz-alert a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.oz-alert--error {
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.oz-alert--warning {
+    background: var(--warning-bg);
+    color: var(--warning);
+}
+
+.oz-alert--success {
+    background: var(--success-bg);
+    color: var(--success);
+}
+
+/* ── Form fields ─────────────────────────────────────────────────────────── */
+
+.oz-label,
+.oz-field > label {
+    display: block;
+    color: var(--text-soft);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.oz-field > .oz-label,
+.oz-label-wrap {
+    margin-bottom: 6px;
+}
+
+.oz-label-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+.oz-input {
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    padding: 11px 14px;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-input);
+    background: var(--input-bg);
+    box-shadow: var(--input-shadow);
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease,
+        background-color 0.15s ease;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+select.oz-input {
+    -webkit-appearance: auto;
+    appearance: auto;
+}
+
+textarea.oz-input {
+    min-height: 96px;
+    resize: vertical;
+}
+
+.oz-input::placeholder {
+    color: var(--muted);
+    opacity: 0.7;
+}
+
+.oz-input:focus {
+    outline: none;
+    border-color: var(--input-focus-border);
+    background: var(--input-focus-bg);
+    box-shadow:
+        0 0 0 3px var(--focus-ring),
+        var(--input-shadow);
+}
+
+.oz-input[aria-invalid='true'] {
+    border-color: var(--danger);
+}
+
+.oz-input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.oz-input-wrap > .oz-input + .oz-input {
+    margin-top: 8px;
+}
+
+/* Password field with the show/hide button inside it. */
+.oz-input-group {
+    position: relative;
+}
+
+.oz-input-group .oz-input {
+    padding-right: 48px;
+}
+
+.oz-pw-toggle {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transform: translateY(-50%);
+}
+
+.oz-pw-toggle:hover {
+    background: var(--control-hover-bg);
+    color: var(--ink);
+}
+
+.oz-field-error {
+    display: block;
+    margin-top: 6px;
+    color: var(--danger);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.oz-help {
+    margin: 6px 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+/* Checkboxes and radio buttons */
+input[type='checkbox'],
+input[type='radio'] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+    vertical-align: -3px;
+}
+
+.checkbox label,
+.oz-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-soft);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.oz-check {
+    display: flex;
+}
+
+.oz-check + .oz-check {
+    margin-top: 8px;
+}
+
+.oz-check__label--disabled {
+    opacity: 0.6;
+}
+
+/* "Remember me" on the left, "Forgot password?" on the right. */
+.oz-form-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    font-size: 14px;
+}
+
+/* A group that ends with the submit button: stack it, and move a plain link
+   ("Back to login") under the button. A checkbox stays above it. */
+.oz-field:has(> .oz-form-buttons),
+.oz-field:has(> #kc-form-buttons) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+}
+
+.oz-field:has(> #kc-form-buttons) > #kc-form-options:not(:has(input)) {
+    order: 2;
+    font-size: 14px;
+    text-align: center;
+}
+
+#kc-form-options:not(:has(a, input)),
+.oz-form-options__wrap:empty {
+    display: none;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.oz-form-buttons,
+#kc-form-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.oz-btn {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 22px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-button);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        box-shadow 0.15s ease,
+        transform 0.15s ease;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.oz-btn:hover {
+    text-decoration: none;
+}
+
+.oz-btn:active {
+    transform: translateY(1px);
+}
+
+.oz-btn--block {
+    width: 100%;
+}
+
+.oz-btn--primary {
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
+    box-shadow: 0 10px 24px rgb(15 118 110 / 26%);
+    color: var(--accent-ink);
+}
+
+.oz-btn--primary:hover {
+    box-shadow: 0 14px 30px rgb(15 118 110 / 36%);
+    filter: brightness(1.06);
+}
+
+.oz-btn--default {
+    border-color: var(--line);
+    background: var(--control-bg);
+    color: var(--ink);
+}
+
+.oz-btn--default:hover {
+    background: var(--control-hover-bg);
+}
+
+.oz-btn:disabled,
+.oz-btn--disabled,
+.oz-btn[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* ── Secondary blocks ────────────────────────────────────────────────────── */
+
+/* "New user? Register" under the form, and the hint on the password reset page. */
+.oz-info {
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.oz-secondary-action {
+    font-size: 14px;
+    text-align: center;
+}
+
+.instruction,
+#kc-info-message p,
+#kc-error-message p {
+    color: var(--text-soft);
+}
+
+#kc-info-message > * + *,
+#kc-error-message > * + *,
+#kc-logout-confirm > * + * {
+    margin-top: 16px;
+}
+
+.oz-card ol,
+.oz-card ul:not([class]) {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--text-soft);
+}
+
+.oz-card li + li {
+    margin-top: 6px;
+}
+
+.oz-card img {
+    max-width: 100%;
+}
+
+.oz-card hr {
+    display: none;
+}
+
+/* Identity providers */
+.oz-social h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 14px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.oz-social h2::before,
+.oz-social h2::after {
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+    content: '';
+}
+
+.oz-social__list {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.oz-social__list--grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* "Try another way": list of sign-in methods */
+.oz-auth-list {
+    display: grid;
+    gap: 10px;
+}
+
+.oz-auth-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-button);
+    background: var(--control-bg);
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.oz-auth-item:hover {
+    background: var(--control-hover-bg);
+}
+
+.oz-auth-item__icon,
+.oz-auth-item__arrow {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted);
+}
+
+.oz-auth-item__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.oz-auth-item__title {
+    font-weight: 700;
+}
+
+.oz-auth-item__text {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+/* OTP device picker (several authenticator apps on one account) */
+.oz-otp__radio {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.oz-otp__item {
+    display: inline-flex;
+    align-items: center;
+    margin: 0 8px 8px 0;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--control-bg);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.oz-otp__header {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.oz-otp__icon {
+    display: inline-flex;
+    color: var(--muted);
+}
+
+.oz-otp__radio:checked + .oz-otp__item {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.oz-otp__radio:focus-visible + .oz-otp__item {
+    outline: 2px solid var(--input-focus-border);
+    outline-offset: 2px;
+}
+
+/* Recovery codes */
+.oz-codes {
+    margin: 0;
+    padding: 14px 14px 14px 36px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-input);
+    background: var(--control-bg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px;
+    columns: 2;
+}
+
+.oz-codes__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* ── Small screens ───────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+    .oz-topbar {
+        padding: 20px 20px 0;
+    }
+
+    .oz-main {
+        align-items: flex-start;
+        padding: 24px 16px 32px;
+    }
+
+    .oz-card {
+        padding: 28px 20px;
+        border-radius: 20px;
+    }
+
+    .oz-card h1 {
+        font-size: 24px;
+    }
+
+    .oz-social__list--grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

@@ -6,7 +6,7 @@ FROM registry.access.redhat.com/ubi9 AS ubi
 
 RUN dnf install -y python3
 
-FROM keycloak/keycloak:25.0
+FROM keycloak/keycloak:26.8
 
 USER 0
 COPY --from=ubi /usr /tmp/usr
@@ -14,6 +14,7 @@ RUN cp -arn /tmp/usr /
 RUN rm -rf /tmp/usr
 USER 1000
 
+COPY ./docker/keycloak-themes /opt/keycloak/themes
 COPY ./docker/keycloak-realm.json /etc/keycloak/realm.json
 COPY ./docker/keycloak-prepare-realm.py /usr/local/bin/keycloak-prepare-realm.py
 COPY ./docker/keycloak-entrypoint.sh /usr/local/bin/entrypoint.sh

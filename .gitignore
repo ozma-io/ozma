@@ -131,3 +131,8 @@ dist
 
 # Mac OS
 .DS_Store
+.worktrees
+deploy.env
+
+# Local compose overrides are picked up automatically, so they must not reach a server
+docker-compose.override.yml
