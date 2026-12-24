@@ -78,23 +78,31 @@ export const cachedInSession = <T>(
    ask for the same option variants with the same ids, so without this they each fire
    their own request. Held in memory only — unlike the entries above this is real data,
    and it must not outlive the page. */
-const memo = new Map<string, Promise<unknown>>()
+const memo = new Map<string, { at: number; request: Promise<unknown> }>()
+
+// Someone else may change the rows, so entries expire on their own too.
+export const pageMemoTtl = 60 * 1000
 
 export const dedupedInPage = <T>(
   key: string,
   load: () => Promise<T>,
 ): Promise<T> => {
-  const hit = memo.get(key) as Promise<T> | undefined
-  if (hit !== undefined) {
-    return hit
+  const hit = memo.get(key)
+  if (hit !== undefined && Date.now() - hit.at < pageMemoTtl) {
+    return hit.request as Promise<T>
   }
-  const request = load().catch((e) => {
+  const request: Promise<T> = load().catch((e) => {
     // Don't memoize a failure: the next render should be free to retry.
-    memo.delete(key)
+    if (memo.get(key)?.request === request) memo.delete(key)
     throw e
   })
-  memo.set(key, request)
+  memo.set(key, { at: Date.now(), request })
   return request
+}
+
+/* Row data may be outdated after a save. */
+export const clearPageMemo = (): void => {
+  memo.clear()
 }
 
 export const clearSessionCache = (): void => {

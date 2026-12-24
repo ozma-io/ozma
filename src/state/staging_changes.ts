@@ -32,6 +32,7 @@ import { i18n } from '@/modules'
 import { eventBus } from '@/eventBus'
 import { attrToLink, linkHandler } from '@/links'
 import type { IButtonConfirm } from '@/components/buttons/buttons'
+import { clearPageMemo } from '@/session_cache'
 import { hideToast, toast } from '@/components/ui/overlays/services'
 import {
   restoreStudioUpdates,
@@ -511,7 +512,10 @@ const stagingModule: Module<IStagingState, {}> = {
   mutations: {
     clear: (state) => {
       state.saveConfirms = {}
-      state.saveConfirmLock = null
+      if (state.saveConfirmLock !== null) {
+        delete state.autoSaveLocks[state.saveConfirmLock]
+        state.saveConfirmLock = null
+      }
       state.current = new CurrentChanges()
     },
     setAutoSaveHandler: (state, timeoutId: NodeJS.Timeout) => {
@@ -1059,19 +1063,23 @@ const stagingModule: Module<IStagingState, {}> = {
       )
     },
 
-    registerSaveConfirm: async (
+    registerSaveConfirm: (
       context,
       params: { key: string; confirm: IButtonConfirm },
     ) => {
-      const { state, commit, dispatch } = context
+      const { state, commit } = context
       if (state.saveConfirms[params.key] !== undefined) {
         return
       }
 
       commit('addSaveConfirm', params)
       if (state.saveConfirmLock === null) {
-        const lock = (await dispatch('addAutoSaveLock')) as AutoSaveLock
+        // Must stay synchronous: a concurrent call has to see the lock, or it takes
+        // a second one that nobody releases.
+        const lock = state.lastAutoSaveLock
+        commit('addAutoSaveLock')
         commit('setSaveConfirmLock', lock)
+        checkAutoSave(context)
       }
     },
     releaseSaveConfirms: async (context) => {
@@ -1267,6 +1275,7 @@ const stagingModule: Module<IStagingState, {}> = {
         if (!(result instanceof Error)) {
           commit('errors/resetErrors', errorKey, { root: true })
           eventBus.emit('close-all-toasts')
+          clearPageMemo()
 
           try {
             if (params.preReload) {

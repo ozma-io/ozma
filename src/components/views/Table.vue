@@ -3646,12 +3646,24 @@ export class UserViewTable extends BaseUserView<
     )
   }
 
+  // References hold row ids, their sum is meaningless.
+  private isSummableColumn(columnIndex: number): boolean {
+    const info = this.uv.info.columns[columnIndex]
+    if (!info) return false
+    return (
+      (info.valueType.type === 'int' || info.valueType.type === 'decimal') &&
+      info.punType === undefined &&
+      info.mainField?.field.fieldType.type !== 'reference'
+    )
+  }
+
   get selectedCellsSumLabel(): string | null {
     if (this.selectedCells.length === 0) return null
 
     let sum = 0
     let hasNumericCells = false
     for (const ref of this.selectedCells) {
+      if (!this.isSummableColumn(ref.column)) continue
       const cell = this.uv.getValueByRef(ref)
       if (!cell) continue
 
@@ -3669,7 +3681,7 @@ export class UserViewTable extends BaseUserView<
       }
     }
 
-    if (!hasNumericCells && isEditorialStudio(this.currentThemeRef)) return null
+    if (!hasNumericCells) return null
 
     const normalizedSum = this.normalizeSelectionSum(sum)
     return `${this.$t('selected_cells_sum')}: ${this.formatSelectedCellsGroupedSum(
