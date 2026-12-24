@@ -891,6 +891,26 @@ const replaceLink = (
 target="_blank" rel="noopener noreferrer" \
 href="${prefix}${formattedMatch}">^</a></b>`
 }
+const htmlEscapes: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}
+export const escapeHtml = (text: string): string =>
+  text.replace(/[&<>"']/g, (char) => htmlEscapes[char])
+
+/* `javascript:` and `data:` links would run scripts with the user's session. */
+export const isSafeHref = (href: string): boolean => {
+  try {
+    const { protocol } = new URL(href, 'https://localhost/')
+    return !/^(javascript|data|vbscript):$/.test(protocol)
+  } catch {
+    return false
+  }
+}
+
 export const replaceHtmlLinksWithInfo = (
   text: string,
 ): { result: string; hasLinks: boolean } => {
