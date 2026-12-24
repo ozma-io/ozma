@@ -262,9 +262,10 @@ HTTPS_PORT=$(compose_env_value "${HTTPS_PORT_OVERRIDE:-443}")
 OZMADB_CLIENT_SECRET=$(compose_env_value "$OZMADB_CLIENT_SECRET")${keycloak_env_lines}"
 
   if [[ "$DEPLOY_MODE" == "remote" ]]; then
-    ssh "$DEPLOY_HOST" "cat > \$HOME/ozma/.env" <<< "$env_content"
+    ssh "$DEPLOY_HOST" 'umask 077; cat > "$HOME/ozma/.env"; chmod 600 "$HOME/ozma/.env"' <<< "$env_content"
   else
-    printf '%s\n' "$env_content" > "$HOME/ozma/.env"
+    (umask 077; printf '%s\n' "$env_content" > "$HOME/ozma/.env")
+    chmod 600 "$HOME/ozma/.env"
   fi
 
   ok ".env written to ~/ozma/.env"
@@ -363,6 +364,15 @@ kc_get_admin_token() {
   [[ -n "$KC_ADMIN_TOKEN" ]] || fail "Empty token in Keycloak response"
 }
 
+# Prints a field of the first object in a JSON array, or nothing for an empty array
+json_first() {
+  python3 -c '
+import json, sys
+items = json.load(sys.stdin)
+print(items[0].get(sys.argv[1], "") if items else "")
+' "$1"
+}
+
 stage_provision_users() {
   info "\n==> Stage 6: User provisioning"
   local base_url
@@ -389,12 +399,10 @@ print(urllib.parse.quote(os.environ["OZMA_USER_EMAIL"], safe=""))
     "${base_url}/auth/admin/realms/ozma/users?email=${encoded_email}&exact=true") \
     || fail "Failed to query Keycloak users"
 
-  local user_count
-  user_count=$(echo "$existing_users" | grep -o '"id"' | wc -l | tr -d ' ')
+  KC_OZMA_USER_ID=$(echo "$existing_users" | json_first id)
 
-  if [[ "$user_count" -gt 0 ]]; then
+  if [[ -n "$KC_OZMA_USER_ID" ]]; then
     skip "Keycloak user ${OZMA_USER_EMAIL} already exists in realm ozma"
-    KC_OZMA_USER_ID=$(echo "$existing_users" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
   else
     info "Creating user ${OZMA_USER_EMAIL} in realm ozma..."
     local create_body
@@ -424,7 +432,7 @@ print(json.dumps({
       -H "Authorization: Bearer ${KC_ADMIN_TOKEN}" \
       "${base_url}/auth/admin/realms/ozma/users?email=${encoded_email}&exact=true") \
       || fail "Failed to fetch newly created user"
-    KC_OZMA_USER_ID=$(echo "$user_data" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+    KC_OZMA_USER_ID=$(echo "$user_data" | json_first id)
     [[ -n "$KC_OZMA_USER_ID" ]] || fail "Could not get user ID after creation"
 
     ok "Keycloak user created (id: ${KC_OZMA_USER_ID})"
@@ -454,10 +462,21 @@ print(json.dumps({
   info "6c: Creating user in ozma database..."
 
   # Get ozma realm token for admin (admin is in realm ozma via keycloak-prepare-realm.py)
+  # The public `ozma` client does not accept passwords, so use the confidential one.
+  local client_data
+  client_data=$(curl -fsS \
+    -H "Authorization: Bearer ${KC_ADMIN_TOKEN}" \
+    "${base_url}/auth/admin/realms/ozma/clients?clientId=ozmadb") \
+    || fail "Failed to query the ozmadb Keycloak client"
+  local client_secret
+  client_secret=$(echo "$client_data" | json_first secret)
+  [[ -n "$client_secret" ]] || fail "The ozmadb Keycloak client has no secret"
+
   local ozma_admin_token
   local token_response
   token_response=$(curl -fsS \
-    -d "client_id=ozma" \
+    -d "client_id=ozmadb" \
+    --data-urlencode "client_secret=${client_secret}" \
     --data-urlencode "username=${ADMIN_EMAIL}" \
     --data-urlencode "password=${ADMIN_PASSWORD}" \
     -d "grant_type=password" \
