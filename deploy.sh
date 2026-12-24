@@ -199,6 +199,10 @@ REPO_URL="${OZMA_REPO_URL:-$(git remote get-url origin)}"
 if [[ "$REPO_URL" == git@github.com:* ]]; then
   REPO_URL="https://github.com/${REPO_URL#git@github.com:}"
 fi
+# Tokens saved in the local remote must not end up on the server.
+if [[ "$REPO_URL" =~ ^(https?://)[^/@]*@(.*)$ ]]; then
+  REPO_URL="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+fi
 REPO_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 
 stage_deploy_repo() {
