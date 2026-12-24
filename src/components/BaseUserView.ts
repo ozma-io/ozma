@@ -1,6 +1,6 @@
-import { Component, Prop, Vue } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
+import { Component, Prop, Vue } from 'vue-facing-decorator'
 import { RowId, IEntityRef, IFieldRef } from '@ozma-io/ozmadb-js/client'
+import { namespace } from '@/state/decorators'
 
 import { ErrorKey } from '@/state/errors'
 import type {
@@ -25,14 +25,22 @@ import {
   CombinedUserView,
   currentValue,
 } from '@/user_views/combined'
-import { equalEntityRef, valueIsNull } from '@/values'
+import {
+  allowsSignedGroupedNumber,
+  equalEntityRef,
+  valueIsNull,
+} from '@/values'
 import { NeverError, ObjectSet, tryDicts } from '@/utils'
 import { IAttrToQueryOpts } from '@/state/query'
 
 import { attrToLink } from '@/links'
-import { attrToButtons } from '@/components/buttons/buttons'
+import {
+  attrToButtons,
+  attrToConfirm,
+  type IButtonConfirm,
+} from '@/components/buttons/buttons'
 import { emptyUserViewHandlerFunctions } from '@/user_views/trivial'
-import { eventBus } from '@/main'
+import { eventBus } from '@/eventBus'
 import { CurrentSettings } from '@/state/settings'
 import { CurrentAuth, INoAuth } from '@/state/auth'
 
@@ -271,11 +279,18 @@ export default class BaseUserView<
     fieldRef: IFieldRef
     id: AddedRowId
     value: unknown
+    allowSignedGroupedNumber?: boolean
   }) => Promise<void>
   @staging.Action('updateField') updateField!: (args: {
     fieldRef: IFieldRef
     id: RowId
     value: unknown
+    allowSignedGroupedNumber?: boolean
+    studioUndo?: boolean
+  }) => Promise<void>
+  @staging.Action('registerSaveConfirm') registerSaveConfirm!: (args: {
+    key: string
+    confirm: IButtonConfirm
   }) => Promise<void>
   @errors.Mutation('setError') setError!: (args: {
     key: ErrorKey
@@ -283,6 +298,7 @@ export default class BaseUserView<
   }) => void
   @errors.Mutation('resetErrors') resetErrors!: (key: ErrorKey) => void
   @settings.State('current') settings!: CurrentSettings
+  @settings.State('pending') settingsPending!: Promise<CurrentSettings> | null
   @auth.State('current') auth!: CurrentAuth | INoAuth | null
 
   @Prop({ type: CombinedUserView, required: true }) uv!: ICombinedUserView<
@@ -431,7 +447,7 @@ export default class BaseUserView<
     }
   }
 
-  protected destroyed() {
+  protected unmounted() {
     this.resetErrors(this.uid)
   }
 
@@ -491,6 +507,53 @@ export default class BaseUserView<
     return id
   }
 
+  // Registers a pending confirmation when the edited cell carries `save_confirm`.
+  // The dialog itself is shown once, right before the changes are submitted.
+  private async checkSaveConfirm(ref: ValueRef): Promise<void> {
+    const value = this.uv.getValueByRef(ref)
+    if (value === undefined) {
+      return
+    }
+
+    const confirm = attrToConfirm(
+      tryDicts<string, unknown>(
+        'save_confirm',
+        value.value.attributes,
+        this.uv.columnAttributes[ref.column],
+        value.row.attributes,
+        this.uv.attributes,
+      ),
+    )
+    if (confirm === undefined) {
+      return
+    }
+
+    const info = value.value.info
+    const key =
+      info !== undefined
+        ? `${info.fieldRef.entity.schema}.${info.fieldRef.entity.name}.${info.fieldRef.name}.${String(info.id)}`
+        : `new.${JSON.stringify(ref)}`
+
+    await this.registerSaveConfirm({ key, confirm })
+  }
+
+  protected cellAllowsSignedGroupedNumber(ref: ValueRef): boolean {
+    const value = this.uv.getValueByRef(ref)
+    return (
+      value !== undefined &&
+      allowsSignedGroupedNumber(
+        value.value.info?.field?.fieldType,
+        tryDicts<string, unknown>(
+          'allow_signed_grouped_number',
+          value.value.attributes,
+          this.uv.columnAttributes[ref.column],
+          value.row.attributes,
+          this.uv.attributes,
+        ),
+      )
+    )
+  }
+
   async updateValue(ref: ValueRef, rawValue: unknown): Promise<ValueRef> {
     if (this.isReadonlyDemoInstance) {
       eventBus.emit('show-readonly-demo-modal')
@@ -498,6 +561,11 @@ export default class BaseUserView<
     }
 
     const value = this.uv.getValueByRef(ref)!
+    const input = {
+      value: rawValue,
+      allowSignedGroupedNumber: this.cellAllowsSignedGroupedNumber(ref),
+    }
+    await this.checkSaveConfirm(ref)
     switch (ref.type) {
       case 'added': {
         // FIXME: throws error `updateInfo is undefined` when user tries to edit disabled cell.
@@ -506,13 +574,13 @@ export default class BaseUserView<
           await this.setAddedField({
             fieldRef: updateInfo.fieldRef,
             id: ref.id,
-            value: rawValue,
+            ...input,
           })
         } else {
           await this.updateField({
             fieldRef: updateInfo.fieldRef,
             id: updateInfo.id,
-            value: rawValue,
+            ...input,
           })
         }
         return ref
@@ -522,7 +590,8 @@ export default class BaseUserView<
         await this.updateField({
           fieldRef: updateInfo.fieldRef,
           id: updateInfo.id!,
-          value: rawValue,
+          ...input,
+          studioUndo: true,
         })
         return ref
       }
@@ -550,7 +619,7 @@ export default class BaseUserView<
             name: fieldName,
           },
           id,
-          value: rawValue,
+          ...input,
         })
         return { type: 'added', id, column: ref.column }
       }

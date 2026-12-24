@@ -43,78 +43,78 @@
 </i18n>
 
 <template>
-  <b-container class="mt-5">
-    <b-row>
-      <b-col cols="12" md="6">
+  <UiContainer class="oz:mt-12!">
+    <UiRow>
+      <UiCol cols="12" md="6">
         <h4>{{ $t('save_schema') }}</h4>
 
-        <b-form-group
+        <UiFieldGroup
           id="schema-name-group"
           :label="$t('schema_name').toString()"
           label-for="schema-name"
         >
-          <b-input id="schema-name" v-model="schema" />
-        </b-form-group>
+          <UiInput id="schema-name" v-model="schema" />
+        </UiFieldGroup>
 
-        <b-form-checkbox
+        <UiCheckbox
           id="skip-preloaded"
           v-model="skipPreloaded"
           name="skip-preloaded"
         >
           {{ $t('skip_preloaded') }}
-        </b-form-checkbox>
+        </UiCheckbox>
 
-        <div class="d-flex flex-row-reverse mb-3">
-          <b-button variant="success" @click="saveSchema">
+        <div class="oz:flex! oz:flex-row-reverse! oz:mb-4!">
+          <UiButton variant="success" @click="saveSchema">
             {{ $t('save') }}
-          </b-button>
+          </UiButton>
         </div>
-      </b-col>
+      </UiCol>
 
-      <b-col cols="12" md="6">
+      <UiCol cols="12" md="6">
         <h4>{{ $t('restore_schema') }}</h4>
 
-        <b-form-group :label="$t('from_file').toString()">
-          <b-form-file v-model="fileForRestore" />
-        </b-form-group>
-
-        <b-form-checkbox
-          id="drop-others"
-          v-model="dropOthers"
-          name="drop-others"
+        <UiFieldGroup
+          :label="$t('from_file').toString()"
+          label-for="schema-file"
         >
-          {{ $t('drop_others') }}
-        </b-form-checkbox>
+          <UiFileInput id="schema-file" v-model="fileForRestore" />
+        </UiFieldGroup>
 
-        <b-form-checkbox
+        <UiCheckbox id="drop-others" v-model="dropOthers" name="drop-others">
+          {{ $t('drop_others') }}
+        </UiCheckbox>
+
+        <UiCheckbox
           id="force-allow-broken"
           v-model="forceAllowBroken"
           name="force-allow-broken"
         >
           {{ $t('force_allow_broken') }}
-        </b-form-checkbox>
+        </UiCheckbox>
 
-        <div class="d-flex flex-row-reverse mb-3">
-          <b-button variant="success" @click="restoreSchemas">
+        <div class="oz:flex! oz:flex-row-reverse! oz:mb-4!">
+          <UiButton variant="success" @click="restoreSchemas">
             {{ $t('restore') }}
-          </b-button>
+          </UiButton>
         </div>
-      </b-col>
-    </b-row>
-  </b-container>
+      </UiCol>
+    </UiRow>
+  </UiContainer>
 </template>
 
 <script lang="ts">
-import { Component, Vue } from 'vue-property-decorator'
-import { Action } from 'vuex-class'
+import { toNative, Component, Vue } from 'vue-facing-decorator'
 import type {
   IRestoreSchemasOptions,
   ISaveSchemasOptions,
 } from '@ozma-io/ozmadb-js/client'
+import { toast } from '@/components/ui/overlays/services'
+import { Action } from '@/state/decorators'
 import type { ICallApi } from '@/state/auth'
 
 @Component
-export default class SaveRestoreSchema extends Vue {
+export class SaveRestoreSchema extends Vue {
   @Action('callApi') callApi!: ICallApi
 
   schema = ''
@@ -151,13 +151,13 @@ export default class SaveRestoreSchema extends Vue {
         URL.revokeObjectURL(url)
       }
 
-      this.$bvToast.toast(this.$t('success').toString(), {
+      toast(this.$t('success').toString(), {
         variant: 'success',
         solid: true,
         autoHideDelay: 2500,
       })
     } catch (e) {
-      this.$bvToast.toast(String(e), {
+      toast(String(e), {
         title: this.$t('error').toString(),
         variant: 'danger',
         solid: true,
@@ -179,13 +179,13 @@ export default class SaveRestoreSchema extends Vue {
         func: (api) => api.restoreSchemas(this.fileForRestore!, opts),
       })
 
-      this.$bvToast.toast(this.$t('success').toString(), {
+      toast(this.$t('success').toString(), {
         variant: 'success',
         solid: true,
         autoHideDelay: 2500,
       })
     } catch (e) {
-      this.$bvToast.toast(String(e), {
+      toast(String(e), {
         title: this.$t('error').toString(),
         variant: 'danger',
         solid: true,
@@ -195,6 +195,8 @@ export default class SaveRestoreSchema extends Vue {
     }
   }
 }
+
+export default toNative(SaveRestoreSchema)
 </script>
 
 <style lang="scss" scoped>

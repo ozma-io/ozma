@@ -1,18 +1,35 @@
 <template>
-  <barcode class="barcode" :value="content" :format="format">
-    Can not print Barcode!
-  </barcode>
+  <div class="barcode">
+    <svg v-show="valid" ref="barcode" role="img" :aria-label="content" />
+    <span v-if="!valid">Can not print Barcode!</span>
+  </div>
 </template>
 
-<script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
-import VueBarcode from 'vue-barcode'
+<script setup lang="ts">
+import { ref, watchPostEffect } from 'vue'
+import JsBarcode from 'jsbarcode'
 
-@Component({ components: { barcode: VueBarcode } })
-export default class BarCodePrint extends Vue {
-  @Prop({ type: String, default: '' }) content!: string
-  @Prop({ type: String, default: 'CODE128' }) format!: string
-}
+const props = withDefaults(
+  defineProps<{ content?: string; format?: string }>(),
+  { content: '', format: 'CODE128' },
+)
+
+const barcode = ref<SVGSVGElement | null>(null)
+const valid = ref(false)
+
+watchPostEffect(() => {
+  if (!barcode.value || !props.content) {
+    valid.value = false
+    return
+  }
+
+  try {
+    JsBarcode(barcode.value, props.content, { format: props.format })
+    valid.value = true
+  } catch {
+    valid.value = false
+  }
+})
 </script>
 
 <style lang="scss" scoped>

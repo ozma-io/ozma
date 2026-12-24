@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { createApp, h } from 'vue'
+      import { installInteractionDirectives } from '/src/components/compat/directives.ts'
+      import Textarea from '/src/components/form/Textarea.vue'
+
+      window.focusEvents = 0
+      const app = createApp({
+        render: () =>
+          h(Textarea, {
+            value: 'text',
+            isCellEdit: true,
+            onFocus: () => {
+              window.focusEvents += 1
+            },
+          }),
+      })
+      app.config.globalProperties.$isMobile = false
+      installInteractionDirectives(app)
+      app.mount('#app')
+      window.harnessReady = true
+    </script>
+  </body>
+</html>

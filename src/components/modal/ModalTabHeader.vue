@@ -1,7 +1,7 @@
 <template>
   <div
     :class="[
-      'modal__tab_header align-items-center',
+      'modal__tab_header oz:items-center!',
       {
         selected: isActive,
         only_tab: onlyTab,
@@ -9,73 +9,41 @@
       },
     ]"
     :data-window="windowKey"
-    @click="$emit('tab-click')"
+    @click="emit('tab-click')"
   >
     <slot name="header" />
     <ButtonItem v-if="!onlyTab" :button="closeButton" />
   </div>
 </template>
 
-<script lang="ts">
-import { Vue, Component, Prop, Watch } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
-
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted } from 'vue'
+import { useStore } from 'vuex'
 import ButtonItem from '@/components/buttons/ButtonItem.vue'
-import { Button } from '@/components/buttons/buttons'
+import type { Button } from '@/components/buttons/buttons'
 import { interfaceButtonVariant } from '@/utils_colors'
-import { WindowKey } from '@/state/windows'
+import type { WindowKey } from '@/state/windows'
 
-const windows = namespace('windows')
+const props = defineProps<{
+  isActive?: boolean
+  onlyTab?: boolean
+  windowKey: WindowKey
+}>()
+const emit = defineEmits<{ 'tab-click': []; 'tab-close': [] }>()
+const store = useStore()
+const key = props.windowKey
+store.commit('windows/createWindow', key)
+onMounted(() => {
+  if (props.isActive) store.commit('windows/activateWindow', key)
+})
+onUnmounted(() => store.commit('windows/destroyWindow', key))
 
-@Component({ components: { ButtonItem } })
-export default class ModalTabHeader extends Vue {
-  @windows.Mutation('createWindow') createWindow!: (_: WindowKey) => void
-  @windows.Mutation('destroyWindow') destroyWindow!: (_: WindowKey) => void
-  @windows.Mutation('activateWindow') activateWindow!: (_: WindowKey) => void
-
-  @Prop({ type: Boolean, default: false }) isActive!: boolean
-  @Prop({ type: Boolean, default: false }) onlyTab!: boolean
-  @Prop({ type: String, required: true }) windowKey!: string
-
-  @Watch('windowKey', { immediate: true })
-  private createWindowByKey(
-    windowKey: string,
-    oldWindowKey: string | undefined,
-  ) {
-    if (windowKey === oldWindowKey) return
-
-    if (oldWindowKey) {
-      throw new Error('Changing window key is not supported')
-    }
-    this.createWindow(windowKey)
-  }
-
-  mounted() {
-    if (this.isActive) {
-      this.activateWindow(this.windowKey)
-    }
-  }
-
-  destroyed() {
-    this.destroyWindow(this.windowKey)
-  }
-
-  @Watch('isActive')
-  private setActive() {
-    if (this.isActive) {
-      this.activateWindow(this.windowKey)
-    }
-  }
-
-  private get closeButton(): Button {
-    return {
-      type: 'callback',
-      icon: 'close',
-      variant: interfaceButtonVariant,
-      callback: () => this.$emit('tab-close'),
-    }
-  }
-}
+const closeButton = computed<Button>(() => ({
+  type: 'callback',
+  icon: 'close',
+  variant: interfaceButtonVariant,
+  callback: () => emit('tab-close'),
+}))
 </script>
 
 <style lang="scss" scoped>
@@ -126,12 +94,10 @@ export default class ModalTabHeader extends Vue {
     cursor: pointer;
     background-color: var(--default-backgroundDarker1Color, #eaeaea);
 
-    ::v-deep {
-      .button-element,
-      .filters-button,
-      .search-wrapper {
-        display: none !important;
-      }
+    :deep(.button-element),
+    :deep(.filters-button),
+    :deep(.search-wrapper) {
+      display: none !important;
     }
   }
 

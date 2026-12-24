@@ -1,6 +1,17 @@
 services:
   postgres:
     image: postgres:16
+    # Without query statistics every "what is slow?" question is guesswork.
+    # The library has to be preloaded at startup; the extension itself is created
+    # per database.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.max=5000
+      - -c
+      - pg_stat_statements.track=top
     restart: unless-stopped
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -21,7 +32,7 @@ services:
       KC_DB_PASSWORD: keycloak
 
       KC_HTTP_RELATIVE_PATH: /auth
-      KC_PROXY: edge
+      KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
       KC_HOSTNAME_STRICT: "false"
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
@@ -33,14 +44,23 @@ services:
       EXTERNAL_ORIGIN: "${EXTERNAL_ORIGIN:-http://localhost:9080}"
       ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@example.com}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD}"
+      OZMADB_CLIENT_SECRET: "${OZMADB_CLIENT_SECRET:-}"
+      KEYCLOAK_BRAND_NAME: "${KEYCLOAK_BRAND_NAME:-Ozma}"
+      KEYCLOAK_LOCALES: "${KEYCLOAK_LOCALES:-}"
+      KEYCLOAK_DEFAULT_LOCALE: "${KEYCLOAK_DEFAULT_LOCALE:-}"
     depends_on:
       - postgres
 
   redis:
-    image: redis:7.4
+    image: redis:8.10
     restart: unless-stopped
 
   ozmadb:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "1"
     build:
       context: .
       dockerfile: docker/Dockerfile.ozmadb
@@ -50,6 +70,10 @@ services:
       DB_USER: ozmadb
       DB_PASSWORD: ozmadb
       DB_NAME: ozmadb
+      # HTTP requests from actions and triggers. They come from inside the network, so allow only
+      # the hosts you need: with "*" scripts can reach Keycloak and other internal services.
+      OZMADB__JAVASCRIPT__HTTP__ENABLED: "${OZMADB_JS_HTTP_ENABLED:-false}"
+      OZMADB__JAVASCRIPT__HTTP__ALLOWEDHOSTS__0: "${OZMADB_JS_HTTP_ALLOWED_HOST:-}"
       PRELOAD: /etc/ozmadb/preload/preload.json
       EXTERNAL_ORIGIN: ${EXTERNAL_ORIGIN:-http://localhost:9080}
       AUTH_METADATA_ADDRESS: http://keycloak:8080/auth/realms/ozma/.well-known/openid-configuration
@@ -80,10 +104,19 @@ services:
       - keycloak
 
   ozma:
-    image: ozmaio/ozma:master
+    build:
+      context: .
+      dockerfile: ${OZMA_DOCKERFILE:-docker/Dockerfile.ozma}
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "10"
     volumes:
       - caddy_data:/data
+      - ./docker/caddy.d:/etc/caddy/caddy.d:ro
+      - ./docker/sites.d:/etc/caddy/sites.d:ro
     environment:
       ADDRESS: ${CADDY_ADDRESS:-:80}
       KEYCLOAK_HOST: keycloak

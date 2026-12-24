@@ -1,93 +1,51 @@
-import { mixins } from 'vue-class-component'
-import { Component, Watch } from 'vue-property-decorator'
-import { PortalTarget } from 'portal-vue'
+import { computed, defineComponent, h } from 'vue'
+import { useStore } from 'vuex'
 
-import TabbedModal from '@/components/modal/TabbedModal.vue'
-import ModalPortal from './ModalPortal'
-import { IModalTab } from './types'
-import { app } from '@/main'
+import TabbedModal from './TabbedModal.vue'
+import { modalPortals } from './ModalPortal'
 
-@Component
-export default class ModalPortalTarget extends mixins(PortalTarget) {
-  private startingTab = 0
-
-  render(createElement: any) {
-    return createElement(TabbedModal, {
-      props: {
-        modalTabs: this.modalTabs,
-        show: this.showModal,
-        width: '1140px',
-        height: '95%',
-        startingTab: this.startingTab,
-      },
-      on: {
-        /* eslint-disable @typescript-eslint/unbound-method */
-        close: this.closeAll,
-        'tab-close': this.close,
-        'go-back': this.goBack,
-        /* eslint-enable @typescript-eslint/unbound-method */
-      },
-    })
-  }
-
-  private get modalTabs(): IModalTab[] {
-    return this.passengers
-      .map((node) => {
-        const modalPortal = node.context!.$children[0] as ModalPortal
-        const order: number = modalPortal.order
-        const autofocus: boolean = modalPortal.autofocus
-        const modalHeader = modalPortal.$slots['header']?.[0] ?? null
-        return {
-          key: modalPortal.uid,
-          order,
-          header: modalHeader,
-          content: node,
-          autofocus,
-        }
-      })
-      .sort((a, b) => a.order - b.order)
-  }
-
-  @Watch('modalTabs')
-  private modalTabsChanged(tabs: IModalTab[], prevTabs: IModalTab[]) {
-    const existingTabs = new Set(prevTabs.map((t) => t.key))
-    tabs.forEach((t, i) => {
-      if (!existingTabs.has(t.key) && t.autofocus) {
-        this.startingTab = i
-      }
-    })
-  }
-
-  private get showModal(): boolean {
-    return this.passengers.length > 0
-  }
-
-  private close(index: number) {
-    const modalPortal = this.passengers[index].context!.$children[0]
-    modalPortal.$emit('close')
-  }
-
-  private goBack() {
-    const modalPortal = this.passengers[0].context!.$children[0]
-    modalPortal.$emit('go-back')
-  }
-
-  private async closeAll() {
-    // If several tabs are open and user closes the modal it calls "submit" several times,
-    // which leads to double entry creation in some cases, this is the fix for this case.
-    // TODO: Solve it better.
-    await app.$store.dispatch(
-      'staging/submitIfNeeded',
-      { errorOnIncomplete: true },
-      { root: true },
+export default defineComponent({
+  name: 'ModalPortalTarget',
+  inheritAttrs: false,
+  setup() {
+    const store = useStore()
+    const modalTabs = computed(() =>
+      Array.from(modalPortals.values(), (tab) => tab.value).sort(
+        (a, b) => a.order - b.order,
+      ),
     )
 
-    this.passengers
-      .slice()
-      .reverse()
-      .forEach((node) => {
-        const modalPortal = node.context!.$children[0]
-        modalPortal.$emit('close')
+    let closing = false
+    async function closeAll() {
+      if (closing) return
+      closing = true
+      const tabs = modalTabs.value.slice().reverse()
+      try {
+        await store.dispatch(
+          'staging/submitIfNeeded',
+          { errorOnIncomplete: true },
+          { root: true },
+        )
+        const remaining = new Set(modalTabs.value.map((tab) => tab.key))
+        tabs.forEach((tab) => {
+          if (remaining.has(tab.key)) tab.close()
+        })
+      } finally {
+        closing = false
+      }
+    }
+
+    return () =>
+      h(TabbedModal, {
+        modalTabs: modalTabs.value,
+        overlayBlurEnabled: modalTabs.value[0]?.overlayBlurEnabled ?? true,
+        show: modalTabs.value.length > 0,
+        width: '90%',
+        minWidth: 1140,
+        height: '95%',
+        onClose: closeAll,
+        onTabClose: (index: number) => modalTabs.value[index]?.close(),
+        onGoBack: () => modalTabs.value[0]?.goBack(),
       })
-  }
-}
+  },
+})

@@ -1,0 +1,167 @@
+name: Build and scan Ozma container
+
+on:
+  workflow_call:
+    inputs:
+      registry:
+        type: string
+        default: ''
+      allow_vulnerabilities:
+        type: boolean
+        default: false
+    secrets:
+      dockerhub_username:
+        required: false
+      dockerhub_password:
+        required: false
+
+jobs:
+  container:
+    name: Build and scan image
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Extract Docker Hub metadata
+        if: inputs.registry == 'dockerhub'
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ozmaio/ozma
+          tags: |
+            type=raw,value=master,enable=${{ github.ref == 'refs/heads/master' }}
+            type=ref,event=tag
+
+      - name: Build image for scanning
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/Dockerfile.ozma
+          pull: true
+          load: true
+          tags: ozma:scan
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Record image ID
+        id: image
+        run: |
+          image_id=$(docker image inspect --format '{{.Id}}' ozma:scan)
+          echo "id=$image_id" >> "$GITHUB_OUTPUT"
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.2
+
+      - name: Scan assembled image
+        id: scan
+        shell: bash
+        run: |
+          status=0
+          trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 10 ozma:scan || status=$?
+          case "$status" in
+            0) echo "findings=false" >> "$GITHUB_OUTPUT" ;;
+            10) echo "findings=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
+      - name: Setup Node.js for dependency audit
+        if: inputs.registry != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Audit Yarn production dependencies
+        if: inputs.registry != ''
+        id: audit
+        shell: bash
+        run: |
+          findings=false
+          report=$(mktemp)
+          for project in . ozma-embedded; do
+            echo "::group::Yarn production audit ($project)"
+            status=0
+            (cd "$project" && corepack yarn npm audit --all --recursive --environment production --no-deprecations --severity high --json) > "$report" || status=$?
+            if [ "$status" -ne 0 ]; then
+              # Yarn uses exit code 1 for both advisory findings and operational errors.
+              if [ "$status" -ne 1 ] || ! jq -es '
+                length > 0 and all(.[];
+                  (.value | type == "string") and
+                  (.children | if type == "array" then . else [.] end |
+                    length > 0 and all(.[];
+                      (.URL | type == "string") and
+                      (.Severity == "high" or .Severity == "critical")))
+                )
+              ' "$report" > /dev/null; then
+                cat "$report"
+                echo "::endgroup::"
+                echo "::error::Yarn audit failed for $project without a valid advisory report"
+                exit "$status"
+              fi
+              findings=true
+              jq -r '.value as $package | .children | if type == "array" then .[] else . end |
+                "\($package): \(.Severity) \(.URL)"' "$report"
+            else
+              cat "$report"
+            fi
+            echo "::endgroup::"
+          done
+          echo "findings=$findings" >> "$GITHUB_OUTPUT"
+
+      - name: Apply vulnerability policy
+        shell: bash
+        env:
+          IMAGE_FINDINGS: ${{ steps.scan.outputs.findings }}
+          YARN_FINDINGS: ${{ steps.audit.outputs.findings }}
+          ALLOW_VULNERABILITIES: ${{ inputs.allow_vulnerabilities }}
+        run: |
+          if [ "$IMAGE_FINDINGS" = true ] || [ "$YARN_FINDINGS" = true ]; then
+            if [ "$ALLOW_VULNERABILITIES" = true ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" = refs/heads/master ]; then
+              echo "::warning::Manual publication approved with high or critical findings (image=$IMAGE_FINDINGS, Yarn=$YARN_FINDINGS)"
+              echo "Manual vulnerability override requested by @$GITHUB_ACTOR (image findings: $IMAGE_FINDINGS, Yarn findings: $YARN_FINDINGS)." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::High or critical vulnerabilities found (image=$IMAGE_FINDINGS, Yarn=$YARN_FINDINGS)"
+              exit 1
+            fi
+          fi
+
+      - name: Log in to GitHub Container Registry
+        if: inputs.registry == 'ghcr'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Log in to Docker Hub
+        if: inputs.registry == 'dockerhub'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.dockerhub_username }}
+          password: ${{ secrets.dockerhub_password }}
+
+      - name: Publish the scanned image
+        if: inputs.registry != ''
+        shell: bash
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
+          GHCR_TAG: ghcr.io/${{ github.repository_owner }}/ozma:master
+          DOCKERHUB_TAGS: ${{ steps.meta.outputs.tags }}
+          REGISTRY: ${{ inputs.registry }}
+        run: |
+          case "$REGISTRY" in
+            ghcr) tags="$GHCR_TAG" ;;
+            dockerhub) tags="$DOCKERHUB_TAGS" ;;
+            *) echo "::error::Unknown registry"; exit 1 ;;
+          esac
+          if [ -z "$tags" ]; then
+            echo "::error::No tags selected for publication"
+            exit 1
+          fi
+          while IFS= read -r tag; do
+            docker tag "$IMAGE_ID" "$tag"
+            docker push "$tag"
+          done <<< "$tags"

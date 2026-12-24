@@ -1,5 +1,7 @@
 name: ozma-embedded
-on: push
+on:
+  pull_request:
+  push:
 
 jobs:
   build:
@@ -23,16 +25,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18.x
-          cache: yarn
-          cache-dependency-path: ./ozma-embedded/yarn.lock
+          node-version: 24.x
+      - name: Enable Corepack Yarn
+        run: corepack enable
       - name: Install Dependencies
         run: |
-          yarn set version stable
           yarn install --immutable
       - name: Check Formatting
-        run: |
-          yarn prettier -c
+        run: yarn exec prettier --check .
       - name: Lint
         run: |
           yarn lint --no-fix --max-warnings 0
@@ -67,7 +67,7 @@ jobs:
 
   publish-release:
     name: Publish Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     permissions:
       contents: write
@@ -83,8 +83,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.x
-          always-auth: true
+          node-version: 24.x
+          registry-url: 'https://registry.npmjs.org'
       - name: Download Release
         uses: actions/download-artifact@v4
         with:
@@ -103,6 +103,5 @@ jobs:
           echo "Publishing version: $rel_version"
       - name: Publish to NPM
         env:
-          NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          yarn publish --access public *.tgz
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public ./*.tgz

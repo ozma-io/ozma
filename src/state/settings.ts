@@ -17,6 +17,7 @@ import {
   ThemesMap,
   loadThemes,
   getPreferredTheme,
+  getStoredThemeRef,
   IThemeRef,
 } from '@/utils_colors'
 
@@ -106,13 +107,21 @@ export interface ISettingsState {
   displayMode: DisplayMode
 }
 
+let editorialWidthWrite: Promise<void> = Promise.resolve()
+let editorialWidthVersion = 0
+let editorialCardWidthWrite: Promise<void> = Promise.resolve()
+let editorialCardWidthVersion = 0
+const pendingSettingsWrites = new Map<string, Promise<void>>()
+
 const settingsModule: Module<ISettingsState, {}> = {
   namespaced: true,
   state: {
     current: emptySettings,
     pending: null,
     userId: null,
-    currentThemeRef: null,
+    // Start from the stored theme so the UI doesn't flash the default (light)
+    // theme while settings and themes are loading; validated later in getSettings.
+    currentThemeRef: getStoredThemeRef(),
     userIsRoot: false,
     displayMode: 'business',
   },
@@ -150,6 +159,44 @@ const settingsModule: Module<ISettingsState, {}> = {
     },
   },
   actions: {
+    writeEditorialCardWidths: ({ state, commit, dispatch }, value: string) => {
+      const name = 'editorial_card_widths'
+      const version = ++editorialCardWidthVersion
+      commit(
+        'setSettings',
+        new CurrentSettings(
+          { ...state.current.settings, [name]: value },
+          state.current.themes,
+        ),
+      )
+      const pending = editorialCardWidthWrite
+        .catch(() => {})
+        .then(async () => {
+          if (version !== editorialCardWidthVersion) return
+          await dispatch('writeUserSettings', { name, value })
+        })
+      editorialCardWidthWrite = pending
+      return pending
+    },
+    writeEditorialRecordWidth: ({ state, commit, dispatch }, value: string) => {
+      const name = 'editorial_record_width'
+      const version = ++editorialWidthVersion
+      commit(
+        'setSettings',
+        new CurrentSettings(
+          { ...state.current.settings, [name]: value },
+          state.current.themes,
+        ),
+      )
+      const pending = editorialWidthWrite
+        .catch(() => {})
+        .then(async () => {
+          if (version !== editorialWidthVersion) return
+          await dispatch('writeUserSettings', { name, value })
+        })
+      editorialWidthWrite = pending
+      return pending
+    },
     setAuth: {
       root: true,
       handler: async ({ dispatch }) => {
@@ -173,19 +220,25 @@ const settingsModule: Module<ISettingsState, {}> = {
     },
     writeUserSettings: async (
       { state, dispatch, commit },
-      { name, value }: { name: string; value: string },
+      {
+        name,
+        value,
+        serialize = false,
+      }: { name: string; value: string; serialize?: boolean },
     ) => {
       const values = { ...state.current.settings, [name]: value }
       const settings = new CurrentSettings(values, state.current.themes)
       commit('setSettings', settings)
 
-      if (state.userId === null) return // We can't write settings to the serever if user isn't signed in.
+      const userId = state.userId
+      if (userId === null) return
 
       const entity: IEntityRef = {
         schema: ozmaSchema,
         name: 'user_settings',
       }
-      const id: RowKey = { alt: 'name', keys: { user_id: state.userId, name } }
+      const fields = { user_id: userId, name, value }
+      const id: RowKey = { alt: 'name', keys: { user_id: userId, name } }
 
       const updateTransaction: ITransaction = {
         operations: [
@@ -193,7 +246,7 @@ const settingsModule: Module<ISettingsState, {}> = {
             type: 'update',
             entity,
             id,
-            fields: { user_id: state.userId, name, value },
+            fields,
           },
         ],
       }
@@ -202,35 +255,46 @@ const settingsModule: Module<ISettingsState, {}> = {
           {
             type: 'insert',
             entity,
-            fields: { user_id: state.userId, name, value },
+            fields,
           },
         ],
       }
 
-      try {
-        await dispatch(
-          'callApi',
-          {
-            func: (api: FunDBAPI) => api.runTransaction(updateTransaction),
-          },
-          { root: true },
-        )
-      } catch (e) {
-        // If we can't update entry because it doesn't exist, we insert it.
-        if (
-          !(e instanceof OzmaDBError) ||
-          e.body.error !== 'transaction' ||
-          e.body.inner.error !== 'entryNotFound'
-        )
-          throw e
+      const write = async () => {
+        if (state.userId !== userId) return
+        const run = (transaction: ITransaction) =>
+          dispatch(
+            'callApi',
+            { func: (api: FunDBAPI) => api.runTransaction(transaction) },
+            { root: true },
+          )
+        try {
+          await run(updateTransaction)
+        } catch (e) {
+          if (
+            !(e instanceof OzmaDBError) ||
+            e.body.error !== 'transaction' ||
+            e.body.inner.error !== 'entryNotFound'
+          )
+            throw e
+          if (state.userId === userId) await run(insertTransaction)
+        }
+      }
 
-        await dispatch(
-          'callApi',
-          {
-            func: (api: FunDBAPI) => api.runTransaction(insertTransaction),
-          },
-          { root: true },
-        )
+      if (!serialize) {
+        await write()
+        return
+      }
+      const key = JSON.stringify([userId, name])
+      const previous = pendingSettingsWrites.get(key)
+      const pending = previous ? previous.catch(() => {}).then(write) : write()
+      pendingSettingsWrites.set(key, pending)
+      try {
+        await pending
+      } finally {
+        if (pendingSettingsWrites.get(key) === pending) {
+          pendingSettingsWrites.delete(key)
+        }
       }
     },
     getSettings: ({ state, commit, dispatch }) => {
@@ -285,7 +349,7 @@ const settingsModule: Module<ISettingsState, {}> = {
             values['themes_schema'],
           )
 
-          const settings = new CurrentSettings(values, themes)
+          const settings = new CurrentSettings(state.current.settings, themes)
           commit('setSettings', settings)
 
           if (settings.getEntry('allow_business_mode', Boolean, false)) {

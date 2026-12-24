@@ -54,14 +54,14 @@
     transition="invite-modal-transition"
   >
     <div class="message-container">
-      <i class="material-icons invite-icon">group</i>
+      <AppIcon class="invite-icon" name="group" />
       <h1 class="header">
         {{ $t('header').toString() }}
       </h1>
 
       <div class="form-container">
         <InputSlot
-          class="mb-3"
+          class="oz:mb-4!"
           :inline="false"
           :is-cell-edit="false"
           :label="$t('email_label').toString()"
@@ -77,7 +77,7 @@
         </InputSlot>
 
         <InputSlot
-          class="mb-3"
+          class="oz:mb-4!"
           :inline="false"
           :is-cell-edit="false"
           :label="$t('role_label').toString()"
@@ -93,10 +93,10 @@
           />
         </InputSlot>
 
-        <div class="d-flex flex-row-reverse">
-          <b-button variant="success" @click="sendInvite">
+        <div class="oz:flex! oz:flex-row-reverse!">
+          <UiButton variant="success" @click="sendInvite">
             {{ $t('send_invite') }}
-          </b-button>
+          </UiButton>
         </div>
       </div>
     </div>
@@ -104,9 +104,10 @@
 </template>
 
 <script lang="ts">
-import { Vue, Component } from 'vue-property-decorator'
+import { toNative, Vue, Component } from 'vue-facing-decorator'
 import { IEntityRef } from '@ozma-io/ozmadb-js/client'
-import { namespace } from 'vuex-class'
+import { hideToast, toast } from '@/components/ui/overlays/services'
+import { namespace } from '@/state/decorators'
 import { invitesServiceUrl, instanceName } from '@/api'
 
 import { randomId, waitTimeout } from '@/utils'
@@ -119,14 +120,14 @@ import ModalWindow from './modal/ModalWindow.vue'
 const auth = namespace('auth')
 
 @Component({ components: { ModalWindow, ReferenceField, InputSlot, Input } })
-export default class InviteUserModal extends Vue {
+export class InviteUserModal extends Vue {
   @auth.State('current') currentAuth!: CurrentAuth | INoAuth | null
   @auth.State('pending') pendingAuth!: Promise<void> | null
 
-  private emailValue = ''
-  private roleValue: number | null = null
+  emailValue = ''
+  roleValue: number | null = null
 
-  private roleEntity: IEntityRef = {
+  roleEntity: IEntityRef = {
     schema: 'public',
     name: 'roles',
   }
@@ -139,7 +140,7 @@ export default class InviteUserModal extends Vue {
     this.$modal.hide(this.uid)
   }
 
-  private async sendInvite() {
+  async sendInvite() {
     while (this.pendingAuth) {
       // eslint-disable-next-line no-await-in-loop
       await this.pendingAuth
@@ -152,7 +153,7 @@ export default class InviteUserModal extends Vue {
     }
 
     const id = randomId()
-    this.$bvToast.toast(this.$t('invite_start_description').toString(), {
+    toast(this.$t('invite_start_description').toString(), {
       title: this.$t('invite_start_title').toString(),
       noAutoHide: true,
       solid: true,
@@ -180,9 +181,9 @@ export default class InviteUserModal extends Vue {
       })
 
       await waitTimeout(100)
-      this.$bvToast.hide(id)
+      hideToast(id)
       if (res.status === 200) {
-        this.$bvToast.toast(this.$t('invite_success_description').toString(), {
+        toast(this.$t('invite_success_description').toString(), {
           title: this.$t('invite_success_title').toString(),
           variant: 'success',
           solid: true,
@@ -192,8 +193,8 @@ export default class InviteUserModal extends Vue {
         this.roleValue = null
       } else {
         await waitTimeout(100)
-        this.$bvToast.hide(id)
-        this.$bvToast.toast(this.$t('invite_fail_description').toString(), {
+        hideToast(id)
+        toast(this.$t('invite_fail_description').toString(), {
           title: this.$t('invite_fail_title').toString(),
           variant: 'danger',
           solid: true,
@@ -201,8 +202,8 @@ export default class InviteUserModal extends Vue {
       }
     } catch (e) {
       await waitTimeout(100)
-      this.$bvToast.hide(id)
-      this.$bvToast.toast(String(e), {
+      hideToast(id)
+      toast(String(e), {
         title: this.$t('invite_fail_title').toString(),
         variant: 'danger',
         solid: true,
@@ -210,6 +211,8 @@ export default class InviteUserModal extends Vue {
     }
   }
 }
+
+export default toNative(InviteUserModal)
 </script>
 
 <style lang="scss" scoped>
@@ -217,25 +220,23 @@ export default class InviteUserModal extends Vue {
   width: 99%;
 }
 
-.invite-modal ::v-deep > .vm--overlay {
+.invite-modal > :deep(.vm--overlay) {
   background: rgba(0, 0, 0, 0.8) !important;
 }
 
-.invite-modal ::v-deep > .vm--modal {
+.invite-modal > :deep(.vm--modal) {
   max-height: 80% !important;
 }
 
-::v-deep {
-  .invite-modal-transition-enter-active,
-  .invite-modal-transition-leave-active {
-    transition: all 1s ease-out;
-  }
+:deep(.invite-modal-transition-enter-active),
+:deep(.invite-modal-transition-leave-active) {
+  transition: all 1s ease-out;
+}
 
-  .invite-modal-transition-enter,
-  .invite-modal-transition-leave-to {
-    transform: translateY(100%);
-    opacity: 0;
-  }
+:deep(.invite-modal-transition-enter-from),
+:deep(.invite-modal-transition-leave-to) {
+  transform: translateY(100%);
+  opacity: 0;
 }
 
 .message-container {

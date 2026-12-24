@@ -1,13 +1,25 @@
 <i18n>
     {
         "en": {
-            "auth_error": "Error during authentication: {msg}"
+            "auth_error": "Error during authentication: {msg}",
+            "save_confirm_default_title": "Confirm saving",
+            "save_confirm_default_message": "Save the changes?",
+            "save_confirm_default_ok": "Save",
+            "save_confirm_default_cancel": "Cancel"
         },
         "ru": {
-            "auth_error": "Ошибка аутентификации: {msg}"
+            "auth_error": "Ошибка аутентификации: {msg}",
+            "save_confirm_default_title": "Подтвердите сохранение",
+            "save_confirm_default_message": "Сохранить изменения?",
+            "save_confirm_default_ok": "Сохранить",
+            "save_confirm_default_cancel": "Отмена"
         },
         "es": {
-            "auth_error": "El error durante la autenticación: {msg}"
+            "auth_error": "El error durante la autenticación: {msg}",
+            "save_confirm_default_title": "Confirmar el guardado",
+            "save_confirm_default_message": "¿Guardar los cambios?",
+            "save_confirm_default_ok": "Guardar",
+            "save_confirm_default_cancel": "Cancelar"
         }
     }
 </i18n>
@@ -16,13 +28,28 @@
   <div
     id="app"
     :data-window="uid"
+    :data-theme-style="themeStyleName"
     :style="styleSettings"
     class="default-variant default-local-variant"
   >
+    <transition name="selection-panel-fade">
+      <div
+        v-if="selectionPanel"
+        class="selection-buttons-wrapper"
+        :class="{ 'editorial-table-selection': selectionPanel.editorialTable }"
+      >
+        <div class="selection-buttons-label">{{ selectionPanel.label }}</div>
+        <div class="selection-buttons-panel">
+          <ButtonsPanel :buttons="selectionPanel.buttons" />
+        </div>
+      </div>
+    </transition>
+
     <div class="app-container">
       <ModalPortalTarget name="tabbed-modal" multiple />
 
-      <portal-target name="input-popup-portal" multiple />
+      <div id="ozma-modal-container" />
+      <AppOverlays />
 
       <ReadonlyDemoInstanceModal
         v-if="isReadonlyDemoInstance"
@@ -52,14 +79,21 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue, Watch } from 'vue-property-decorator'
-import { namespace, Action } from 'vuex-class'
+import { defineAsyncComponent } from 'vue'
+import { toNative, Component, Vue, Watch } from 'vue-facing-decorator'
 import { IViewExprResult } from '@ozma-io/ozmadb-js/client'
 import moment from 'moment'
+import {
+  confirm as requestConfirmation,
+  hideToast,
+  type DialogOptions,
+} from '@/components/ui/overlays/services'
+import { namespace, Action } from '@/state/decorators'
+import { AppOverlays } from '@/components/ui/overlays'
 
-// TODO: import all languages from instance settings
-import 'moment/locale/es'
-import 'moment/locale/ru'
+// Load locales from the same ESM build Vite uses for Moment.
+import 'moment/dist/locale/es'
+import 'moment/dist/locale/ru'
 
 import * as Api from '@/api'
 import type { ICallApi } from '@/state/auth'
@@ -70,19 +104,27 @@ import ModalPortalTarget from '@/components/modal/ModalPortalTarget'
 import { ErrorKey } from '@/state/errors'
 import {
   colorVariantsToCssRules,
-  bootstrapColorVariants,
+  themeColorVariants,
   colorVariantFromRaw,
   transparentVariant,
   IThemeRef,
   ITheme,
 } from '@/utils_colors'
-import { eventBus, IShowHelpModalArgs } from '@/main'
+import {
+  eventBus,
+  type IShowHelpModalArgs,
+  type ISelectionPanelArgs,
+  type IConfirmSaveArgs,
+} from '@/eventBus'
+import ButtonsPanel from '@/components/panels/ButtonsPanel.vue'
 import InviteUserModal from '@/components/InviteUserModal.vue'
 import { EntityRef } from '@/links'
 import { safeJsonParse } from '@/utils'
+import { isEditorialStudio } from '@/utils/glass2'
 import { equalEntityRef } from '@/values'
 import { IQuery, QueryKey } from '@/state/query'
-import { Language } from '@/state/translations'
+import { Language, type UserString } from '@/state/translations'
+import { setHeadMeta, setHeadLink } from '@/elements'
 
 const settings = namespace('settings')
 const auth = namespace('auth')
@@ -91,20 +133,23 @@ const staging = namespace('staging')
 const windows = namespace('windows')
 const query = namespace('query')
 const translations = namespace('translations')
-import { type UserString } from '@/state/translations'
-import { setHeadMeta, setHeadLink } from '@/elements'
 
 @Component({
   components: {
     ModalPortalTarget,
+    AppOverlays,
     InviteUserModal,
-    ReadonlyDemoInstanceModal: () =>
-      import('@/components/ReadonlyDemoInstanceModal.vue'),
-    HelpModal: () => import('@/components/HelpModal.vue'),
+    ButtonsPanel,
+    ReadonlyDemoInstanceModal: defineAsyncComponent(
+      () => import('@/components/ReadonlyDemoInstanceModal.vue'),
+    ),
+    HelpModal: defineAsyncComponent(() => import('@/components/HelpModal.vue')),
   },
 })
-export default class App extends Vue {
+export class App extends Vue {
   @Action('callApi') callApi!: ICallApi
+
+  selectionPanel: ISelectionPanelArgs | null = null
   @settings.State('current') settings!: CurrentSettings
   @settings.State('currentThemeRef') currentThemeRef!: IThemeRef | null
   @settings.Getter('language') language!: string
@@ -145,10 +190,13 @@ export default class App extends Vue {
     eventBus.on('show-invite-user-modal', this.showInviteUserModal)
     eventBus.on('show-help-modal', this.showHelpModal)
     eventBus.on('close-all-toasts', this.closeAllToasts)
+    eventBus.on('show-selection-panel', this.showSelectionPanel)
+    eventBus.on('hide-selection-panel', this.hideSelectionPanel)
+    eventBus.on('confirm-save', this.onConfirmSave)
     /* eslint-enable @typescript-eslint/unbound-method */
   }
 
-  destroyed() {
+  unmounted() {
     /* eslint-disable @typescript-eslint/unbound-method */
     document.removeEventListener('copy', this.onCopy)
     document.removeEventListener('cut', this.onCut)
@@ -158,21 +206,24 @@ export default class App extends Vue {
     eventBus.off('show-invite-user-modal', this.showInviteUserModal)
     eventBus.off('show-help-modal', this.showHelpModal)
     eventBus.off('close-all-toasts', this.closeAllToasts)
+    eventBus.off('show-selection-panel', this.showSelectionPanel)
+    eventBus.off('hide-selection-panel', this.hideSelectionPanel)
+    eventBus.off('confirm-save', this.onConfirmSave)
     /* eslint-enable @typescript-eslint/unbound-method */
 
     this.destroyWindow(this.uid)
   }
 
   private onCopy(event: ClipboardEvent) {
-    this.$root.$emit('copy', event)
+    eventBus.emit('copy', event)
   }
 
   private onCut(event: ClipboardEvent) {
-    this.$root.$emit('cut', event)
+    eventBus.emit('cut', event)
   }
 
   private onPaste(event: ClipboardEvent) {
-    this.$root.$emit('paste', event)
+    eventBus.emit('paste', event)
   }
 
   get isReadonlyDemoInstance() {
@@ -192,6 +243,54 @@ export default class App extends Vue {
 
   get authErrors() {
     return this.silentErrors ? [] : (this.rawErrors['auth'] ?? [])
+  }
+
+  // Shown before saving when edited fields carry `save_confirm`.
+  // Several such fields in one save produce one dialog with the messages listed.
+  private onConfirmSave(args: IConfirmSaveArgs) {
+    void this.confirmSave(args)
+  }
+
+  private async confirmSave(args: IConfirmSaveArgs) {
+    const ust = (s: UserString | undefined): string =>
+      s !== undefined ? this.$ustOrEmpty(s) : ''
+
+    const messages = args.confirms
+      .map((confirm) => ust(confirm.message) || ust(confirm.title))
+      .filter((message) => message !== '')
+    const message =
+      messages.length > 0
+        ? messages.join('\n')
+        : this.$t('save_confirm_default_message').toString()
+
+    const first = args.confirms[0]
+    const opts: DialogOptions = {
+      title:
+        ust(first?.title) || this.$t('save_confirm_default_title').toString(),
+      okTitle:
+        ust(first?.okTitle) || this.$t('save_confirm_default_ok').toString(),
+      cancelTitle:
+        ust(first?.cancelTitle) ||
+        this.$t('save_confirm_default_cancel').toString(),
+      centered: true,
+      frameClass: 'glass-confirm-modal',
+      shellClass: 'glass-confirm-dialog',
+      contentClass: 'glass-confirm-content',
+      bodyClass: 'glass-confirm-body',
+      footerClass: 'glass-confirm-footer',
+    }
+    if (first?.okVariant && first.okVariant.type === 'existing') {
+      opts.okVariant = first.okVariant.className
+    }
+    if (first?.cancelVariant && first.cancelVariant.type === 'existing') {
+      opts.cancelVariant = first.cancelVariant.className
+    }
+
+    try {
+      args.resolve((await requestConfirmation(message, opts)) === true)
+    } catch {
+      args.resolve(false)
+    }
   }
 
   private showDemoModal() {
@@ -262,7 +361,17 @@ export default class App extends Vue {
   }
 
   private closeAllToasts() {
-    this.$bvToast.hide()
+    hideToast()
+  }
+
+  private showSelectionPanel(args: ISelectionPanelArgs) {
+    this.selectionPanel = args
+  }
+
+  private hideSelectionPanel({ sourceId }: { sourceId: symbol }) {
+    if (this.selectionPanel?.sourceId === sourceId) {
+      this.selectionPanel = null
+    }
   }
 
   get url(): UserString {
@@ -271,13 +380,67 @@ export default class App extends Vue {
 
   @Watch('language', { immediate: true })
   private updateLanguage() {
-    this.$root.$i18n.locale = this.language
+    this.$i18n.locale = this.language
   }
 
   @Watch('$i18n.locale', { immediate: true })
   private loadLanguage(language: string) {
     moment.locale(language)
     void this.getTranslations(language)
+  }
+
+  get themeStyleName(): string {
+    return this.currentThemeRef?.name ?? 'default'
+  }
+
+  get studioAppearance(): boolean {
+    return isEditorialStudio(this.currentThemeRef)
+  }
+
+  @Watch('studioAppearance', { immediate: true })
+  private syncStudioAppearance(enabled: boolean) {
+    document.documentElement.toggleAttribute('data-editorial-studio', enabled)
+  }
+
+  @Watch('themeStyleName', { immediate: true })
+  private syncThemeStyleName(themeStyleName: string) {
+    document.documentElement.setAttribute('data-theme-style', themeStyleName)
+    document.body?.setAttribute('data-theme-style', themeStyleName)
+    const themeColors: Record<string, string> = {
+      'dark-glass': '#081217',
+      'dark-glass-editorial': '#0f1012',
+    }
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', themeColors[themeStyleName] ?? '#ffffff')
+    document.documentElement.classList.add(
+      'default-variant',
+      'default-local-variant',
+    )
+    document.body?.classList.add('default-variant', 'default-local-variant')
+  }
+
+  private appliedStyleVars: string[] = []
+
+  @Watch('styleSettings', { immediate: true, deep: true })
+  private syncGlobalStyleSettings(styleSettings: Record<string, unknown>) {
+    const applyVars = (element: HTMLElement | null) => {
+      if (!element) return
+      // Optional settings disappear from the map when unset, so drop the
+      // variables we set earlier instead of leaving them stuck on the element.
+      for (const name of this.appliedStyleVars) {
+        if (!(name in styleSettings)) {
+          element.style.removeProperty(name)
+        }
+      }
+      for (const [name, value] of Object.entries(styleSettings)) {
+        element.style.setProperty(name, String(value))
+      }
+    }
+
+    applyVars(document.documentElement)
+    applyVars(document.body)
+    this.appliedStyleVars = Object.keys(styleSettings)
   }
 
   @Watch('settings', { immediate: true })
@@ -329,7 +492,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
    *    Static ones are defined in system table ozma.color_variants, custom ones are defined right in attributes.
    * 3. Variants are bound to specific color theme.
    *    We have two "magic" themes, "ligth" and "dark", and custom ones can be created.
-   * 4. We have hard-coded variants with colors from Bootstrap-variants and some others not so hard-coded, like "interfaceButton".
+   * 4. We have hard-coded variants with colors from built-in theme variants and some others not so hard-coded, like "interfaceButton".
    *    For example, variant "default" is used for almost everything if not otherwise specified.
    * 5. After loading tables with themes and variants we generate text of CSS-stylesheet (yep) with class for each variant for current theme.
    *    Each class (with names like `.default-variant`) contains CSS-variable definition for each color in variant with format `--{color name}Color`, like `--backgroundColor`.
@@ -345,8 +508,10 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   get themeStyleSettings() {
     let currentTheme: ITheme | undefined
     if (this.currentThemeRef !== null) {
+      // Themes may not be loaded yet — `currentThemeRef` is restored from
+      // localStorage before settings arrive.
       currentTheme =
-        this.settings.themes[this.currentThemeRef.schema][
+        this.settings.themes[this.currentThemeRef.schema]?.[
           this.currentThemeRef.name
         ]
     }
@@ -357,21 +522,28 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     const oldDefaultVariant = colorVariantFromRaw({ background })
     const defaultVariant =
       currentTheme?.colorVariants['default'] ?? oldDefaultVariant
+    const pageBackgroundVariant =
+      currentTheme?.colorVariants['pageBackground'] ??
+      colorVariantFromRaw({ background: defaultVariant.backgroundDarker1 })
+    const existingTableVariant =
+      currentTheme?.colorVariants['table'] ??
+      currentTheme?.colorVariants['table-background']
+    const tableVariant =
+      existingTableVariant ??
+      colorVariantFromRaw({ background: defaultVariant.background })
     const interfaceButton = {
       ...transparentVariant,
-      backgroundDarker1: 'rgba(0, 0, 0, 0.2)',
-      backgroundDarker2: 'rgba(0, 0, 0, 0.4)',
+      backgroundDarker1: defaultVariant.backgroundDarker1,
+      backgroundDarker2: defaultVariant.backgroundDarker2,
       foreground: defaultVariant.foreground,
       foregroundContrast: defaultVariant.foregroundContrast,
       foregroundDarker: defaultVariant.foregroundDarker,
     }
     const menuEntry = {
       ...interfaceButton,
-      foreground: '#3D3D3D',
     }
     const menuHeader = {
       ...interfaceButton,
-      foreground: '#1F1F1F',
     }
     const outlinedInterfaceButton = {
       ...interfaceButton,
@@ -384,6 +556,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     })
     const defaultColorVariants = {
       default: defaultVariant,
+      'global-userview-background': pageBackgroundVariant,
+      table: tableVariant,
       interfaceButton,
       outlinedInterfaceButton,
       menuEntry,
@@ -391,7 +565,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       ctaButton,
     }
     const colorVariants = {
-      ...bootstrapColorVariants,
+      ...themeColorVariants,
       ...defaultColorVariants,
       ...currentTheme?.colorVariants,
     }
@@ -400,6 +574,15 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 
   @Watch('themeStyleSettings', { immediate: true })
   private loadColors() {
+    // While the chosen theme is still loading, keep the cached styles injected
+    // by index.html instead of overwriting them with default-built rules.
+    const themeIsPending =
+      this.currentThemeRef !== null &&
+      this.settings.themes[this.currentThemeRef.schema]?.[
+        this.currentThemeRef.name
+      ] === undefined
+    if (themeIsPending) return
+
     const sheet = (document.getElementById('theme-styles') as any)?.sheet as
       | CSSStyleSheet
       | undefined
@@ -412,6 +595,28 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         sheet.insertRule(rule)
       }
     }
+
+    // Cache the generated rules so the inline script in index.html can apply
+    // them before the app boots, avoiding a light-theme flash. Only cache once
+    // the actual theme is loaded — earlier the rules are built from defaults.
+    if (
+      this.currentThemeRef !== null &&
+      this.settings.themes[this.currentThemeRef.schema]?.[
+        this.currentThemeRef.name
+      ] !== undefined
+    ) {
+      try {
+        localStorage.setItem(
+          'themeStylesCache',
+          JSON.stringify({
+            theme: `${this.currentThemeRef.schema}.${this.currentThemeRef.name}`,
+            rules: this.themeStyleSettings,
+          }),
+        )
+      } catch (e) {
+        // Quota errors are not critical here.
+      }
+    }
   }
 
   private get fontSize(): number {
@@ -421,10 +626,21 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     return this.$isMobile && mobileSize !== 0 ? mobileSize : normalSize
   }
 
+  // Optional pixel-sized setting: when it's unset the variable is left out
+  // entirely so the stylesheet keeps its own per-layout fallback.
+  private optionalPixelSetting(name: string): string | null {
+    const value = this.settings.getEntry(name, Number, NaN)
+    return Number.isFinite(value) ? `${value}px` : null
+  }
+
   get styleSettings() {
     const values = {
       // "NavigationBackColor": this.settings.getEntry("navigation_back_color", String, "white"),
       FontSize: `${this.fontSize}px`,
+      // Userview page header geometry, all optional (see `optionalPixelSetting`).
+      HeaderTitleFontSize: this.optionalPixelSetting('header_title_font_size'),
+      HeaderPaddingTop: this.optionalPixelSetting('header_padding_top'),
+      HeaderPaddingBottom: this.optionalPixelSetting('header_padding_bottom'),
       MenuColor: this.settings.getEntry('menu_color', String, '#F5C700'),
       TableBackColor: this.settings.getEntry(
         'table_back_color',
@@ -543,13 +759,17 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     }
     return Object.entries(values).reduce(
       (currSettings, [name, value]) => {
-        currSettings[`--${name}`] = value
+        if (value !== null) {
+          currSettings[`--${name}`] = value
+        }
         return currSettings
       },
-      {} as Record<string, unknown>,
+      {} as Record<string, string>,
     )
   }
 }
+
+export default toNative(App)
 </script>
 
 <style lang="scss" scoped>
@@ -565,6 +785,11 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   ) !important;
   --MainBorderColor: var(--borderColor, var(--OldMainBorderColor)) !important;
 
+  --userview-background-color: var(
+    --userview-background,
+    var(--default-backgroundDarker1Color, #f2f4f7)
+  );
+
   background-color: var(--backgroundColor);
   color: var(--foregroundColor);
 }
@@ -575,5 +800,40 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   position: relative;
   height: 100%;
   overflow: auto;
+}
+
+.selection-buttons-wrapper {
+  position: fixed;
+  bottom: 3rem;
+  left: 50%;
+  transform: translate(-50%, 0);
+  z-index: 200001;
+  border-radius: 0.5rem;
+  background-color: #000a;
+  padding: 0.5rem;
+
+  .selection-buttons-label {
+    padding: 0.5rem;
+    padding-top: 0;
+    color: white;
+    text-align: center;
+  }
+
+  :deep(.buttons-panel) {
+    gap: 0.5rem;
+  }
+}
+
+.selection-panel-fade-enter-active,
+.selection-panel-fade-leave-active {
+  transition:
+    opacity 0.4s,
+    transform 0.4s;
+}
+
+.selection-panel-fade-enter-from,
+.selection-panel-fade-leave-to {
+  transform: translate(-50%, 1rem);
+  opacity: 0;
 }
 </style>

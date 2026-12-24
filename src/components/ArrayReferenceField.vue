@@ -22,6 +22,7 @@
     load-pun-on-mount
     :entries="entriesRef"
     :reference-entity="referenceEntity"
+    :link-attr="linkAttr"
     :home-schema="homeSchema"
     :required="required"
     :disabled="disabled"
@@ -30,16 +31,18 @@
     :autofocus="autofocus"
     :compact-mode="compactMode"
     :option-color-variant-attribute="optionColorVariantAttribute"
+    :option-variant-mapping="optionVariantMapping"
     @add-value="addValue"
     @remove-index="removeIndex"
     @clear-values="clearValues"
     @popup-opened="$emit('popup-opened')"
     @popup-closed="$emit('popup-closed')"
+    @escape="$emit('escape')"
   />
 </template>
 
 <script lang="ts">
-import { Component, Prop, Vue } from 'vue-property-decorator'
+import { toNative, Component, Prop, Vue } from 'vue-facing-decorator'
 import type { IEntityRef, SchemaName } from '@ozma-io/ozmadb-js/client'
 
 import ReferenceMultiSelect from '@/components/ReferenceMultiSelect.vue'
@@ -47,16 +50,19 @@ import { valueIsNull } from '@/values'
 import { EntriesRef } from '@/state/entries'
 import type { IQuery } from '@/state/query'
 import type { ColorVariantAttribute } from '@/utils_colors'
+import type { IConvertedBoundMapping } from '@/user_views/combined'
 
 @Component({
+  emits: ['escape', 'popup-closed', 'popup-opened', 'update:value'],
   components: {
     ReferenceMultiSelect,
   },
 })
-export default class ArrayReferenceField extends Vue {
+export class ArrayReferenceField extends Vue {
   @Prop({ required: true }) value!: unknown[] | null
   @Prop({ type: Object }) optionsView!: IQuery | undefined
   @Prop({ type: Object, required: true }) referenceEntity!: IEntityRef
+  @Prop({ type: Object }) linkAttr!: unknown | undefined
   @Prop({ type: Boolean, default: false }) required!: boolean
   @Prop({ type: Boolean, default: false }) disabled!: boolean
   @Prop({ type: Number }) height!: number | undefined
@@ -66,6 +72,9 @@ export default class ArrayReferenceField extends Vue {
   @Prop({ type: String }) label!: string | undefined
   @Prop({ type: Boolean, default: false }) compactMode!: boolean
   @Prop({ type: Object }) optionColorVariantAttribute!: ColorVariantAttribute
+  @Prop({ type: Object }) optionVariantMapping!:
+    | IConvertedBoundMapping
+    | undefined
 
   get entriesRef(): EntriesRef {
     if (this.optionsView) {
@@ -82,11 +91,11 @@ export default class ArrayReferenceField extends Vue {
     }
   }
 
-  private get values() {
+  get values() {
     return this.value?.map((value) => ({ value, pun: undefined })) ?? []
   }
 
-  private addValue(id: number) {
+  addValue(id: number) {
     if (valueIsNull(this.value)) {
       this.$emit('update:value', [id])
     } else {
@@ -94,7 +103,7 @@ export default class ArrayReferenceField extends Vue {
     }
   }
 
-  private removeIndex(index: number) {
+  removeIndex(index: number) {
     if (this.value === null) return
 
     const rawNewValue = this.value.slice()
@@ -104,9 +113,11 @@ export default class ArrayReferenceField extends Vue {
     this.$emit('update:value', newValue)
   }
 
-  private clearValues() {
+  clearValues() {
     const newValue = !this.required ? null : []
     this.$emit('update:value', newValue)
   }
 }
+
+export default toNative(ArrayReferenceField)
 </script>

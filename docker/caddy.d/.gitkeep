@@ -1,0 +1,7 @@
+Extra handlers of the main site go here, one file per service, e.g. grafana.caddy:
+
+    handle /grafana/* {
+        reverse_proxy grafana:3000
+    }
+
+Whole extra sites belong in ../sites.d instead.

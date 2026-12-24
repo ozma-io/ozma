@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <body>
+    <div id="viewer"></div>
+    <script type="module">
+      import Editor from '@toast-ui/editor'
+
+      window.alerted = false
+      window.alert = () => {
+        window.alerted = true
+      }
+      Editor.factory({
+        el: document.getElementById('viewer'),
+        viewer: true,
+        initialValue:
+          '# Title\n\n**bold** <b id="kept">html</b> <img id="img" src="x" onerror="alert(1)">',
+      })
+      window.harnessReady = true
+    </script>
+  </body>
+</html>

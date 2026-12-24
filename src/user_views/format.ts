@@ -8,6 +8,7 @@ import {
 import {
   getNumberFormatter,
   isValidNumberFormat,
+  escapeHtml,
   replaceHtmlLinksWithInfo,
 } from '@/utils'
 import {
@@ -42,13 +43,22 @@ export const tryFormatRawValue = (
 
   if (typeof rawValue === 'number') {
     const numberFormatRaw = opts?.getCellAttr?.('number_format')
-    if (typeof numberFormatRaw === 'string') {
-      const numberFormat = numberFormatRaw.toLowerCase()
+    const signed = opts?.getCellAttr?.('number_sign') === 'except_zero'
+    if (typeof numberFormatRaw === 'string' || signed) {
+      const numberFormat =
+        typeof numberFormatRaw === 'string'
+          ? numberFormatRaw.toLowerCase()
+          : 'auto'
       if (isValidNumberFormat(numberFormat)) {
         const fractionDigitsRaw = opts?.getCellAttr?.('fraction_digits')
         const fractionDigits =
           typeof fractionDigitsRaw === 'number' ? fractionDigitsRaw : undefined
-        return getNumberFormatter(numberFormat, fractionDigits).format(rawValue)
+        const formatter = getNumberFormatter(numberFormat, fractionDigits)
+        if (signed && rawValue !== 0 && Number.isFinite(rawValue)) {
+          const sign = rawValue < 0 ? '−' : '+'
+          return sign + formatter.format(Math.abs(rawValue))
+        }
+        return formatter.format(signed && rawValue === 0 ? 0 : rawValue)
       }
     }
   }
@@ -57,7 +67,7 @@ export const tryFormatRawValue = (
     moment.isMoment(rawValue) &&
     opts?.getCellAttr?.('show_seconds') === true
   ) {
-    return rawValue.local().format('L LTS')
+    return rawValue.clone().locale(i18n.locale).local().format('L LTS')
   }
 
   return null
@@ -98,12 +108,15 @@ export const formatValueToHtmlWithInfo = (
   let hasLinks = false
   if (typeof value.pun === 'string' || typeof value.value === 'string') {
     if (valueHtml.length > 1000) {
-      valueHtml = valueHtml.slice(0, 1000) + i18n.tc('ellipsis')
+      valueHtml = valueHtml.slice(0, 1000) + i18n.t('ellipsis')
     }
     const { result, hasLinks: resultHasLinks } =
       replaceHtmlLinksWithInfo(valueHtml)
     valueHtml = result
     hasLinks = resultHasLinks
+  } else {
+    // Arrays and JSON may contain markup too.
+    valueHtml = escapeHtml(valueHtml)
   }
   return { result: valueHtml, hasLinks }
 }

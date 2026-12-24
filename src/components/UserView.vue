@@ -15,6 +15,8 @@
             "creation_not_available": "FOR INSERT INTO clause is required for new entry mode.",
             "no_instance": "Instance not found.",
             "bad_request": "User view request error: {msg}",
+            "form_mode_error": "Could not switch the form layout",
+            "form_mode_unsaved_records": "Save the new entries before switching the form layout",
             "unknown_error": "Unknown user view fetch error: {msg}",
             "anonymous_query": "(anonymous query)",
             "edit_view": "Edit",
@@ -39,6 +41,8 @@
             "creation_not_available": "Для режима создания новой записи должна использоваться конструкция FOR INSERT INTO.",
             "no_instance": "База не найдена.",
             "bad_request": "Неверный запрос для этого представления: {msg}",
+            "form_mode_error": "Не удалось переключить вид формы",
+            "form_mode_unsaved_records": "Сохраните новые записи, чтобы переключить вид формы",
             "unknown_error": "Неизвестная ошибка загрузки представления: {msg}",
             "anonymous_query": "(анонимный запрос)",
             "edit_view": "Редактировать",
@@ -64,6 +68,8 @@
             "no_instance": "La instancia no está encontrada.",
             "not_found": "No se encontró la vista de usuario.",
             "bad_request": "El error de solicitud de vista de usuario: {msg}",
+            "form_mode_error": "No se pudo cambiar el diseño del formulario",
+            "form_mode_unsaved_records": "Guarda los registros nuevos antes de cambiar el diseño del formulario",
             "unknown_error": "El error de recuperación de vista de usuario desconocido: {msg}",
             "anonymous_query": "(La consulta anónima)",
             "edit_view": "Editar",
@@ -84,13 +90,13 @@
 -->
 
 <template>
-  <div class="userview-wrapper">
-    <b-modal
-      :id="$id('business_mode_edit_view')"
-      lazy
-      centered
-      ok-variant="danger"
-    >
+  <div
+    :class="[
+      'userview-wrapper',
+      { 'iframe-only-wrapper': isFormWithOnlyIframe },
+    ]"
+  >
+    <UiDialog :id="$id('business_mode_edit_view')" centered ok-variant="danger">
       <div>
         {{ businessModeEditViewText }}
         <a v-if="userIsRoot" href="https://wiki.ozma.io" target="_blank">
@@ -122,32 +128,19 @@
         </a>
       </div>
 
-      <template #modal-footer="{ cancel }">
-        <b-button variant="outline-secondary" @click="cancel()">
+      <template #footer="{ cancel }">
+        <UiButton variant="outline-secondary" @click="cancel()">
           {{ $t('edit_cancel') }}
-        </b-button>
+        </UiButton>
 
         <ButtonItem
           v-if="enableDeveloperModeButton"
           :button="enableDeveloperModeButton"
         />
       </template>
-    </b-modal>
+    </UiDialog>
 
     <template v-if="state.state === 'show'">
-      <UserViewCommon
-        :uv="state.uv"
-        :is-root="isRoot"
-        :is-top-level="isTopLevel"
-        :filter="filter"
-        :scope="scope"
-        :level="level"
-        :selection-mode="selectionMode"
-        :default-values="defaultValues"
-        @load-all-chunks-limitless="loadAllChunksLimitless"
-        @update:buttons="uvCommonButtons = $event"
-      />
-
       <!-- We don't use OzmaOverlay anymore basically but we need it for `infinite-wrapper`,
         just <div> doesn't work somehow (in nested views).
         TODO: Remove OzmaOverlay and do it another way -->
@@ -158,7 +151,7 @@
       >
         <transition name="fade-1" mode="out-in">
           <component
-            :is="`UserView${state.componentName}`"
+            :is="state.component"
             ref="userViewRef"
             :key="transitionKey"
             :uv="state.uv"
@@ -170,12 +163,20 @@
             :selection-mode="selectionMode"
             :default-values="defaultValues"
             :auto-saved="state.autoSaved"
+            v-bind="
+              state.componentName === 'Form'
+                ? { switchingFormMode }
+                : state.componentName === 'Table' && isTopLevel
+                  ? { settleTableRows }
+                  : {}
+            "
             @goto="$emit('goto', $event)"
             @goto-previous="$emit('goto-previous')"
             @select="$emit('select', $event)"
             @update:buttons="componentButtons = $event"
             @update:enable-filter="$emit('update:enable-filter', $event)"
             @update:current-page="$emit('update:current-page', $event)"
+            @update:row-count="$emit('update:row-count', $event)"
             @update:body-style="$emit('update:body-style', $event)"
             @load-next-chunk="loadNextChunk"
             @load-all-chunks="loadAllChunks"
@@ -184,13 +185,29 @@
           />
         </transition>
       </OzmaOverlay>
+
+      <UserViewCommon
+        :uv="state.uv"
+        :is-root="isRoot"
+        :is-top-level="isTopLevel"
+        :table-view="isTableView"
+        :filter="filter"
+        :scope="scope"
+        :level="level"
+        :selection-mode="selectionMode"
+        :default-values="defaultValues"
+        @clear-table-selection="clearTableSelection"
+        @goto="$emit('goto', $event)"
+        @load-all-chunks-limitless="loadAllChunksLimitless"
+        @update:buttons="uvCommonButtons = $event"
+      />
     </template>
 
     <ImportInitialInstance v-else-if="showImportInitialInstance" />
 
     <Errorbox
       v-else-if="state.state === 'error' && !silentErrors"
-      :class="isRoot ? 'm-2' : ''"
+      :class="isRoot ? 'oz:m-2!' : ''"
       :message="state.message"
     />
 
@@ -199,13 +216,27 @@
 </template>
 
 <script lang="ts">
-import { Component, Prop, Watch, Vue } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
+import { defineAsyncComponent, markRaw, toRaw } from 'vue'
+import {
+  toNative,
+  Component,
+  Inject,
+  Prop,
+  Watch,
+  Vue,
+} from 'vue-facing-decorator'
 import {
   AttributesMap,
   IEntityRef,
   IEntriesRequestOpts,
 } from '@ozma-io/ozmadb-js/client'
+import {
+  hideDialog,
+  showDialog,
+  toast,
+} from '@/components/ui/overlays/services'
+import { namespace } from '@/state/decorators'
+import type { IBrandBarTab } from '@/state/main_menu'
 
 import {
   RecordSet,
@@ -217,10 +248,7 @@ import {
   NeverError,
   mapMaybe,
 } from '@/utils'
-import {
-  defaultVariantAttribute,
-  bootstrapVariantAttribute,
-} from '@/utils_colors'
+import { defaultVariantAttribute, themeVariantAttribute } from '@/utils_colors'
 import {
   equalEntityRef,
   fieldToValueType,
@@ -255,16 +283,24 @@ import {
 } from '@/links'
 import type {
   ICombinedUserViewAny,
+  ICombinedUserViewDataParams,
   IRowLoadState,
   IUserViewArguments,
 } from '@/user_views/combined'
+import { watchView, unwatchView } from '@/user_views/realtime'
 import { CombinedUserView } from '@/user_views/combined'
-import { fetchUserViewData, UserViewError } from '@/user_views/fetch'
+import {
+  fetchRequestLinesNumberAttributes,
+  fetchUserViewData,
+  UserViewError,
+} from '@/user_views/fetch'
 import { baseUserViewHandler } from '@/components/BaseUserView'
 import Errorbox from '@/components/Errorbox.vue'
 import { CurrentSettings, DisplayMode } from '@/state/settings'
 import { rawToUserString, UserString } from '@/state/translations'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
+import { formModes } from '@/components/views/form/form_modes'
+import type { UserViewTable } from '@/components/views/Table.vue'
 
 const types: RecordSet<string> = {
   form: null,
@@ -275,21 +311,12 @@ const types: RecordSet<string> = {
   timeline: null,
 }
 
-const components = Object.fromEntries(
-  Object.keys(types).map((name) => {
-    const pascalName = snakeToPascal(name)
-    return [
-      `UserView${pascalName}`,
-      () => import(`@/components/views/${pascalName}.vue`),
-    ]
-  }),
-)
-
 const reload = namespace('reload')
 const staging = namespace('staging')
 const query = namespace('query')
 const settings = namespace('settings')
 const errors = namespace('errors')
+const mainMenu = namespace('mainMenu')
 
 interface IUserViewComponent {
   type: 'component'
@@ -332,7 +359,7 @@ interface IUserViewShow {
   state: 'show'
   componentName: string
   uv: ICombinedUserViewAny
-  component: IUserViewConstructor<Vue> | null
+  component: IUserViewConstructor | null
   autoSaved: boolean
 }
 
@@ -375,6 +402,9 @@ const getEagerLoadState = (): IRowLoadState => ({
 
 const loadingState: IUserViewLoading = { state: 'loading', args: null }
 
+let changeSequence = 0
+const realtimeParent = Symbol('realtimeParent')
+
 /* This is enclosing component, which runs Vuex actions to load actual user view data, manages lifetime of
  * user views themselves etc. For instance, it ensures smooth reloading of components when user view data is
  * reloaded.
@@ -390,6 +420,29 @@ const loadingState: IUserViewLoading = { state: 'loading', args: null }
  *      selected table rows selected when the table is reloaded, even when new rows were added).
  */
 @Component({
+  provide(this: UserView) {
+    return { [realtimeParent]: () => this.renderingRealtime }
+  },
+  emits: [
+    'goto',
+    'goto-previous',
+    'select',
+    'update:argument-editor-props',
+    'update:body-style',
+    'update:buttons',
+    'update:current-page',
+    'update:description',
+    'update:enable-filter',
+    'update:icon',
+    'update:iframe-only',
+    'update:is-form-view',
+    'update:is-loading',
+    'update:is-menu-view',
+    'update:is-table-view',
+    'update:row-count',
+    'update:sort-editor-props',
+    'update:title',
+  ],
   components: {
     UserViewCommon,
     ArgumentEditor,
@@ -397,12 +450,12 @@ const loadingState: IUserViewLoading = { state: 'loading', args: null }
     ButtonItem,
     OzmaOverlay,
     LoadingIndicator,
-    ImportInitialInstance: () =>
-      import('@/components/ImportInitialInstance.vue'),
-    ...components,
+    ImportInitialInstance: defineAsyncComponent(
+      () => import('@/components/ImportInitialInstance.vue'),
+    ),
   },
 })
-export default class UserView extends Vue {
+export class UserView extends Vue {
   @reload.Mutation('setHandler') setReloadHandler!: (args: {
     key: StagingKey
     handler: () => void
@@ -430,6 +483,7 @@ export default class UserView extends Vue {
     mode: DisplayMode,
   ) => Promise<void>
   @errors.State('silent') silentErrors!: boolean
+  @mainMenu.State('tabs') mainMenuTabs!: IBrandBarTab[] | null
 
   @Prop({ type: Object, required: true }) args!: IUserViewArguments
   @Prop({ type: Boolean, default: false }) isRoot!: boolean
@@ -445,12 +499,14 @@ export default class UserView extends Vue {
   @Prop({ type: Boolean, default: false }) selectionMode!: boolean
   @Prop({ type: Boolean, default: false }) inContainer!: boolean
 
-  private uvCommonButtons: Button[] = []
-  private componentButtons: Button[] = []
+  uvCommonButtons: Button[] = []
+  componentButtons: Button[] = []
 
   // Old user view is shown while new component for uv is loaded.
-  private state: UserViewLoadingState = loadingState
+  state: UserViewLoadingState = loadingState
   private nextUv: Promise<void> | null = null
+  private pendingAbort: AbortController | null = null
+  private usesRemoteSearch = false
   private userViewRedirects = 0
 
   protected created() {
@@ -464,7 +520,8 @@ export default class UserView extends Vue {
     }
   }
 
-  destroyed() {
+  unmounted() {
+    unwatchView(this.uid)
     if (this.state.state === 'show') {
       void this.resetAllAddedEntries(this.state.uv)
       this.removeStagingHandler(this.uid)
@@ -472,12 +529,27 @@ export default class UserView extends Vue {
     this.removeReloadHandler(this.uid)
     // Stop pending operations.
     this.nextUv = null
+    this.pendingAbort?.abort()
+    this.pendingAbort = null
   }
 
-  private get transitionKey() {
+  get transitionKey() {
     return this.state.state === 'show'
       ? JSON.stringify(this.state.uv.args.source)
       : 'none'
+  }
+
+  get isFormWithOnlyIframe(): boolean {
+    if (this.state.state !== 'show') return false
+    const uv = this.state.uv
+    if (
+      this.state.componentName !== 'Form' ||
+      uv.columnAttributes.length !== 1 ||
+      uv.columnAttributes[0]['control'] !== 'iframe'
+    )
+      return false
+    const height = uv.columnAttributes[0]['control_height']
+    return height !== undefined && String(height).endsWith('%')
   }
 
   get showImportInitialInstance() {
@@ -502,11 +574,25 @@ export default class UserView extends Vue {
       }
     }
 
-    if (this.args.source.type === 'named') {
-      return this.args.source.ref.name
-    } else {
-      return this.$t('anonymous_query').toString()
+    const source = this.args.source
+    if (source.type !== 'named') return this.$t('anonymous_query').toString()
+
+    if (this.isRoot && this.isTopLevel) {
+      const menuEntry = this.mainMenuTabs
+        ?.flatMap((tab) => tab.entries)
+        .find(({ name, link }) => {
+          if (link.type !== 'query') return false
+          const target = link.query.args.source
+          return (
+            target.type === 'named' &&
+            equalEntityRef(target.ref, source.ref) &&
+            this.$ustOrEmpty(name).trim() !== ''
+          )
+        })
+      if (menuEntry) return menuEntry.name
     }
+
+    return source.ref.name
   }
 
   get description(): UserString | null {
@@ -516,6 +602,19 @@ export default class UserView extends Vue {
       )
       if (descriptionAttr) {
         return descriptionAttr
+      }
+    }
+    return null
+  }
+
+  // Icon for the glass2 page header tile (§4): the view's `icon` attribute
+  // when present (a Material ligature name), otherwise null (the header
+  // falls back to the default `table` glyph).
+  get viewIcon(): string | null {
+    if (this.state.state === 'show') {
+      const iconAttr = this.state.uv.attributes['icon']
+      if (typeof iconAttr === 'string') {
+        return iconAttr
       }
     }
     return null
@@ -550,15 +649,15 @@ export default class UserView extends Vue {
     }
   }
 
-  private get enableDeveloperModeButton(): Button | null {
+  get enableDeveloperModeButton(): Button | null {
     if (!this.editViewQuery) return null
 
     return {
       caption: this.$t('open_editor').toString(),
-      variant: bootstrapVariantAttribute('primary'),
+      variant: themeVariantAttribute('primary'),
       type: 'callback',
       callback: () => {
-        this.$bvModal.hide(this.$id('business_mode_edit_view'))
+        hideDialog(this.$id('business_mode_edit_view'))
 
         const link: Link = {
           query: this.editViewQuery!,
@@ -574,7 +673,7 @@ export default class UserView extends Vue {
     }
   }
 
-  private get businessModeEditViewText(): string {
+  get businessModeEditViewText(): string {
     const common = this.$t('edit_view_modal_text_common').toString()
     const root = this.userIsRoot
       ? this.$t('edit_view_modal_text_for_roots').toString()
@@ -635,7 +734,7 @@ export default class UserView extends Vue {
             variant: defaultVariantAttribute,
             type: 'callback',
             callback: () => {
-              this.$bvModal.show(this.$id('business_mode_edit_view'))
+              showDialog(this.$id('business_mode_edit_view'))
             },
           })
         }
@@ -646,16 +745,83 @@ export default class UserView extends Vue {
 
   get allButtons() {
     return [
+      ...this.formModeButtons,
       ...this.uvCommonButtons,
       ...this.componentButtons,
       ...this.uvButtons,
     ]
   }
 
+  private get formModeButtons(): Button[] {
+    if (this.state.state !== 'show' || !this.isFormView) return []
+    const config = formModes(this.state.uv)
+    if (config === null) return []
+
+    const hasNewEntries = Boolean(
+      this.$store.state.staging.current.scopes[this.scope]?.addedCount,
+    )
+    return config.modes
+      .filter((mode) => mode.value !== config.current)
+      .map((mode) => ({
+        type: 'callback',
+        display: 'all',
+        caption: mode.caption,
+        variant: themeVariantAttribute('outline-primary'),
+        disabled: hasNewEntries || this.switchingFormMode,
+        tooltip: hasNewEntries
+          ? this.$t('form_mode_unsaved_records').toString()
+          : undefined,
+        callback: () => {
+          void this.switchFormMode(config.argument, mode.value)
+        },
+      }))
+  }
+
+  private formModeOverride: { argument: string; value: string } | null = null
+  switchingFormMode = false
+
+  finishFieldEditing(): boolean {
+    const form = this.$refs.userViewRef as
+      | (InstanceType<typeof Vue> & { finishFieldEditing?: () => boolean })
+      | undefined
+    return form?.finishFieldEditing?.() ?? true
+  }
+
+  clearTableSelection() {
+    const table = this.$refs.userViewRef as UserViewTable | undefined
+    table?.clearStudioSelection?.()
+  }
+
+  private async switchFormMode(argument: string, value: string) {
+    if (this.switchingFormMode || !this.finishFieldEditing()) return
+    const previous = this.formModeOverride
+    const next = { argument, value }
+    this.formModeOverride = next
+    this.switchingFormMode = true
+    try {
+      await this.reload({ differentComponent: true, formModeChange: true })
+    } catch {
+      if (this.formModeOverride === next) {
+        this.formModeOverride = previous
+        toast(this.$t('form_mode_error').toString(), {
+          variant: 'danger',
+        })
+      }
+    } finally {
+      this.switchingFormMode = false
+    }
+  }
+
   @Watch('allButtons', { deep: true, immediate: true })
   private pushAllButtons() {
     this.$emit('update:buttons', this.allButtons)
   }
+
+  // Snapshot of `args.args` from the moment this user view source was first
+  // shown. Reset whenever the source identity changes (different schema/name
+  // or anonymous source). Used by ArgumentEditor's "Reset filters" button.
+  private initialSourceKey: string | null = null
+  private initialArgsSnapshot: IUserViewArguments['args'] = null
 
   @Watch('state', { immediate: true })
   private watchState() {
@@ -664,9 +830,16 @@ export default class UserView extends Vue {
       return
     }
 
+    const sourceKey = JSON.stringify(this.state.uv.args.source)
+    if (this.initialSourceKey !== sourceKey) {
+      this.initialSourceKey = sourceKey
+      this.initialArgsSnapshot = this.state.uv.args.args
+    }
+
     const argumentEditorProps: IArgumentEditorProps = {
       userView: this.state.uv,
       applyArguments: (params) => this.applyUpdatedArguments(params),
+      initialArgumentsSnapshot: this.initialArgsSnapshot,
     }
     this.$emit('update:argument-editor-props', argumentEditorProps)
   }
@@ -747,7 +920,7 @@ export default class UserView extends Vue {
     )
   }
 
-  private async loadNextChunk(next?: () => void | Promise<void>) {
+  async loadNextChunk(next?: () => void | Promise<void>) {
     if (
       this.state.state !== 'show' ||
       this.state.uv.rowLoadState === null ||
@@ -761,7 +934,7 @@ export default class UserView extends Vue {
     }
   }
 
-  private async loadAllChunks(next?: () => void | Promise<void>) {
+  async loadAllChunks(next?: () => void | Promise<void>) {
     if (
       this.state.state !== 'show' ||
       this.state.uv.rowLoadState === null ||
@@ -775,7 +948,21 @@ export default class UserView extends Vue {
     }
   }
 
-  private async loadAllChunksLimitless(next?: () => void | Promise<void>) {
+  async settleTableRows(loadAll = false): Promise<boolean> {
+    await this.$nextTick()
+    if (loadAll) await this.loadAllChunks()
+    while (this.nextUv !== null) {
+      const pending = this.nextUv
+      // A concurrent filter change can replace the pending request as it settles.
+      // eslint-disable-next-line no-await-in-loop
+      await pending
+      if (pending === this.nextUv) return false
+    }
+    await this.$nextTick()
+    return this.state.state === 'show' && this.state.componentName === 'Table'
+  }
+
+  async loadAllChunksLimitless(next?: () => void | Promise<void>) {
     if (
       this.state.state !== 'show' ||
       this.state.uv.rowLoadState === null ||
@@ -789,7 +976,7 @@ export default class UserView extends Vue {
     }
   }
 
-  private async loadEntries(limit: number, next?: () => void | Promise<void>) {
+  async loadEntries(limit: number, next?: () => void | Promise<void>) {
     if (
       this.state.state !== 'show' ||
       this.state.uv.rowLoadState === null ||
@@ -803,15 +990,101 @@ export default class UserView extends Vue {
     }
   }
 
-  private async loadEntriesWithRemoteSearch(search: string | undefined) {
+  async loadEntriesWithRemoteSearch(search: string | undefined) {
     if (this.state.state !== 'show') return
 
+    this.usesRemoteSearch = true
     await this.reload({ search, differentComponent: true })
+  }
+
+  // Every reload after a remote search — pagination, chunk loading, refresh — must keep the search
+  // applied, otherwise the server returns unrelated rows which the view then filters out locally.
+  private get remoteSearch(): string | undefined {
+    if (!this.usesRemoteSearch || this.filter.length === 0) return undefined
+
+    return this.filter.join(' ')
+  }
+
+  // `request_lines_number()` requires counting the whole filtered set, which roughly doubles the
+  // query cost. We show the rows first and let the counter arrive a moment later.
+  private async loadDeferredRequestLinesNumber(
+    args: IUserViewArguments,
+    opts: IEntriesRequestOpts,
+    uv: ICombinedUserViewAny,
+  ) {
+    let attributes
+    try {
+      attributes = await fetchRequestLinesNumberAttributes(
+        this.$store,
+        args,
+        opts,
+      )
+    } catch (e) {
+      // The counter is cosmetic; a failure here must not break the already displayed view.
+      if (!opts.signal?.aborted) {
+        console.error('Failed to fetch request_lines_number', e)
+      }
+      return
+    }
+
+    // Drop the result if the view has been reloaded in the meantime.
+    const current = this.state
+    if (current.state !== 'show' || toRaw(current.uv) !== uv) return
+
+    current.uv.attributes = { ...current.uv.attributes, ...attributes }
+  }
+
+  @Inject({ from: realtimeParent, default: null })
+  private parentRefreshing!: (() => boolean) | null
+
+  renderingRealtime = false
+
+  private editingView() {
+    const active = document.activeElement
+    return (
+      this.submitPromise !== null ||
+      !this.$store.state.staging.current.isScopeEmpty(this.scope) ||
+      (active?.matches('input, textarea, select, [contenteditable="true"]') &&
+        this.$el.contains(active))
+    )
+  }
+
+  private async refreshRealtime(
+    schemaChanged: boolean,
+    data?: ICombinedUserViewDataParams,
+  ) {
+    if (this.nextUv || this.editingView()) return
+    await this.reload({ realtime: true, schemaChanged, data })
+  }
+
+  private animateRealtime(change: string, fallback: boolean) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const root = this.$el as HTMLElement
+    const cells = root.querySelectorAll(`[data-realtime-change="${change}"]`)
+    if (cells.length === 0 && fallback) {
+      root.animate([{ opacity: 0.75 }, { opacity: 1 }], 300)
+    }
+    cells.forEach((cell) => {
+      cell.animate(
+        [
+          {
+            boxShadow:
+              'inset 0 0 0 100vmax color-mix(in srgb, currentColor 16%, transparent)',
+          },
+          { boxShadow: 'inset 0 0 0 100vmax transparent' },
+        ],
+        { duration: 1200, easing: 'ease-out' },
+      )
+    })
   }
 
   private reload(
     options: {
+      realtime?: boolean
+      schemaChanged?: boolean
+      data?: ICombinedUserViewDataParams
       differentComponent?: boolean
+      formModeChange?: boolean
       loadNextChunk?: boolean
       loadAllChunks?: boolean // With `fetchAllLimit`.
       loadAllChunksLimitless?: boolean // Load ALL rows.
@@ -825,12 +1098,17 @@ export default class UserView extends Vue {
       loadNextChunk,
       loadAllChunks,
       loadAllChunksLimitless,
-      search,
     } = options
+    const search = 'search' in options ? options.search : this.remoteSearch
     const clonedArgs = deepClone(this.args)
+    const rawArguments = this.appliedArguments ?? clonedArgs.args
+    const mode = this.formModeOverride
     const args = {
       source: clonedArgs.source,
-      args: this.appliedArguments ?? clonedArgs.args,
+      args:
+        rawArguments && mode
+          ? { ...rawArguments, [mode.argument]: mode.value }
+          : rawArguments,
     }
     if (this.level >= maxLevel) {
       this.setState({
@@ -845,6 +1123,12 @@ export default class UserView extends Vue {
     if (this.state.state === 'error') {
       this.setState({ state: 'loading', args })
     }
+
+    // A new reload supersedes the pending one, so stop the server from finishing a request whose
+    // result we are going to throw away anyway — this matters for search-as-you-type.
+    this.pendingAbort?.abort()
+    const abortController = new AbortController()
+    this.pendingAbort = abortController
 
     let allFetched = false
     const pending: IRef<Promise<void>> = {}
@@ -871,16 +1155,46 @@ export default class UserView extends Vue {
         } else {
           limit = maxPerFetch
         }
-        const opts: IEntriesRequestOpts = { chunk: { limit, search } }
-        let uvData = await fetchUserViewData(this.$store, args, opts)
+        const opts: IEntriesRequestOpts = {
+          chunk: { limit, search },
+          signal: abortController.signal,
+        }
+        let uvData =
+          options.data ??
+          (await fetchUserViewData(this.$store, args, opts, true))
 
         if (pending.ref !== this.nextUv) return
+
+        // If the view has a lazy_load.per_page larger than our initial limit,
+        // re-fetch with the correct limit so the first page is fully loaded.
+        if (
+          !options.data &&
+          limit !== undefined &&
+          uvData.rows !== null &&
+          uvData.rows.length >= limit
+        ) {
+          const lazyLoad = uvData.attributes['lazy_load'] as any
+          const perPage: number | undefined = lazyLoad?.pagination?.per_page
+          if (perPage !== undefined && perPage > limit) {
+            const opts2: IEntriesRequestOpts = {
+              chunk: { limit: perPage, search },
+              signal: abortController.signal,
+            }
+            uvData = await fetchUserViewData(this.$store, args, opts2, true)
+            if (pending.ref !== this.nextUv) return
+            limit = perPage
+          }
+        }
 
         if (
           uvData.rows &&
           (limit === undefined || uvData.rows.length < limit)
         ) {
           allFetched = true
+        }
+        if (options.realtime && this.editingView()) {
+          this.nextUv = null
+          return
         }
         const newType = userViewType(uvData.attributes)
         if (newType.type === 'component') {
@@ -897,7 +1211,7 @@ export default class UserView extends Vue {
             this.nextUv = null
           }
 
-          const component: IUserViewConstructor<Vue> = (
+          const component: IUserViewConstructor = (
             await import(`@/components/views/${newType.component}.vue`)
           ).default
           // Check we weren't restarted.
@@ -905,10 +1219,15 @@ export default class UserView extends Vue {
 
           const handler = component.handler ?? baseUserViewHandler
 
-          if (!allFetched && !component.useLazyLoad) {
-            uvData = await fetchUserViewData(this.$store, args)
+          if (!options.data && !allFetched && !component.useLazyLoad) {
+            uvData = await fetchUserViewData(this.$store, args, undefined, true)
           }
 
+          if (pending.ref !== this.nextUv) return
+          if (options.realtime && this.editingView()) {
+            this.nextUv = null
+            return
+          }
           let oldArgs: IUserViewArguments | null = null
           let oldLocal: ICombinedUserViewAny | null = null
           let rowLoadState: IRowLoadState
@@ -916,6 +1235,7 @@ export default class UserView extends Vue {
           if (this.state.state === 'show') {
             oldArgs = this.state.uv.args
             if (
+              !options.schemaChanged &&
               argsAreCompatible(args, this.state.uv.args) &&
               this.state.componentName === newType.component
             ) {
@@ -945,13 +1265,25 @@ export default class UserView extends Vue {
           }
 
           rowLoadState ??= getEagerLoadState()
+          const change = options.realtime ? String(++changeSequence) : undefined
+          // CombinedUserView mutates wire rows (dates, references and staged edits).
+          // Keep a pristine baseline for the next socket patch.
+          const input =
+            uvData.realtime?.cursor && uvData.attributes.realtime !== false
+              ? {
+                  ...uvData,
+                  info: structuredClone(uvData.info),
+                  rows: uvData.rows?.map((row) => structuredClone(row)) ?? null,
+                }
+              : uvData
           const uv = new CombinedUserView({
+            realtimeChange: change,
             store: this.$store,
             defaultRawValues: this.defaultValues,
             oldLocal,
             handler,
             rowLoadState,
-            ...uvData,
+            ...input,
           })
           this.setStagingHandler({
             key: this.uid,
@@ -961,14 +1293,31 @@ export default class UserView extends Vue {
             state: 'show',
             uv,
             componentName: newType.component,
-            component,
+            component: markRaw(component),
             autoSaved: options?.autoSaved ?? false,
           })
+          watchView(this.$store, this.uid, uvData, (schemaChanged, data) =>
+            this.refreshRealtime(schemaChanged, data),
+          )
+          if (change) {
+            this.renderingRealtime = true
+            const fallback =
+              !!options.schemaChanged ||
+              oldLocal?.rows?.length !== uv.rows?.length ||
+              !['Table', 'Form'].includes(newType.component)
+            void this.$nextTick(() => {
+              this.renderingRealtime = false
+              this.animateRealtime(change, fallback)
+            })
+          }
           // Don't reset argument editor state if we didn't switch user views.
-          if (!oldLocal) {
+          if (!oldLocal && !options.formModeChange) {
             this.scrollToTop()
           }
           this.nextUv = null
+          if (uvData.deferredRequestLinesNumber) {
+            void this.loadDeferredRequestLinesNumber(args, opts, uv)
+          }
         } else if (newType.type === 'link') {
           if (this.userViewRedirects >= maxUserViewRedirects) {
             this.setState({
@@ -999,14 +1348,28 @@ export default class UserView extends Vue {
           throw new NeverError(newType)
         }
       } catch (e) {
+        // We aborted this request ourselves because a newer one superseded it.
+        if (abortController.signal.aborted) return
+
         if (pending.ref === this.nextUv) {
-          this.setState({
-            state: 'error',
-            args,
-            error: e instanceof UserViewError ? e.body.error : 'exception',
-            message:
-              e instanceof UserViewError ? this.uvErrorMessage(e) : String(e),
-          })
+          if (
+            options.realtime &&
+            (!(e instanceof UserViewError) ||
+              e.body.error === 'networkFailure' ||
+              e.body.error === 'rateExceeded')
+          ) {
+            this.nextUv = null
+            throw e
+          }
+          if (!options.formModeChange) {
+            this.setState({
+              state: 'error',
+              args,
+              error: e instanceof UserViewError ? e.body.error : 'exception',
+              message:
+                e instanceof UserViewError ? this.uvErrorMessage(e) : String(e),
+            })
+          }
           this.nextUv = null
         }
         throw e
@@ -1017,7 +1380,7 @@ export default class UserView extends Vue {
   }
 
   private scrollToTop() {
-    ;(this.$refs.overlayRef as Vue)?.$el.scrollTo(0, 0)
+    ;(this.$refs.overlayRef as InstanceType<typeof Vue>)?.$el.scrollTo(0, 0)
   }
 
   private destroyCurrentUserView() {
@@ -1044,6 +1407,7 @@ export default class UserView extends Vue {
         handler: state.uv,
       })
     } else {
+      unwatchView(this.uid)
       this.removeStagingHandler(this.uid)
     }
   }
@@ -1073,7 +1437,11 @@ export default class UserView extends Vue {
   }
 
   @Watch('args', { deep: true, immediate: true })
-  private argsChanged() {
+  private argsChanged(args: IUserViewArguments, previous?: IUserViewArguments) {
+    // A parent refresh recreates nested argument objects. Each child has its own subscription.
+    if (previous && this.parentRefreshing?.() && deepEquals(args, previous))
+      return
+    this.formModeOverride = null
     void this.reload({ differentComponent: true })
   }
 
@@ -1082,6 +1450,43 @@ export default class UserView extends Vue {
     if (newValue === oldValue) return
 
     this.$emit('update:is-loading', newValue === 'loading')
+  }
+
+  @Watch('isFormWithOnlyIframe', { immediate: true })
+  updateIframeOnly(newValue: boolean) {
+    this.$emit('update:iframe-only', newValue)
+  }
+
+  private get isFormView(): boolean {
+    return (
+      this.state.state === 'show' &&
+      this.state.componentName === 'Form' &&
+      !this.isFormWithOnlyIframe &&
+      !this.selectionMode
+    )
+  }
+
+  @Watch('isFormView', { immediate: true })
+  private updateIsFormView(value: boolean) {
+    this.$emit('update:is-form-view', value)
+  }
+
+  get isTableView(): boolean {
+    return this.state.state === 'show' && this.state.componentName === 'Table'
+  }
+
+  @Watch('isTableView', { immediate: true })
+  private updateIsTableView(value: boolean) {
+    this.$emit('update:is-table-view', value)
+  }
+
+  private get isMenuView(): boolean {
+    return this.state.state === 'show' && this.state.componentName === 'Menu'
+  }
+
+  @Watch('isMenuView', { immediate: true })
+  private updateIsMenuView(value: boolean) {
+    this.$emit('update:is-menu-view', value)
   }
 
   // FIXME: Do not changed when modal is open — only default values
@@ -1095,6 +1500,11 @@ export default class UserView extends Vue {
   @Watch('description', { immediate: true })
   private updateDescription() {
     this.$emit('update:description', this.description)
+  }
+
+  @Watch('viewIcon', { immediate: true })
+  private updateViewIcon() {
+    this.$emit('update:icon', this.viewIcon)
   }
 
   // Returns whether we need to reload.
@@ -1178,6 +1588,8 @@ export default class UserView extends Vue {
     })()
   }
 }
+
+export default toNative(UserView)
 </script>
 
 <style lang="scss" scoped>
@@ -1187,6 +1599,15 @@ export default class UserView extends Vue {
   background-color: var(--userview-background-color);
   height: 100%;
   overflow-y: auto;
+
+  &.iframe-only-wrapper {
+    overflow: hidden;
+
+    .ui-overlay-wrap,
+    .userview-overlay {
+      height: 100%;
+    }
+  }
 }
 
 .overlay-content {

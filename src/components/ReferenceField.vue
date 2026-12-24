@@ -23,23 +23,26 @@
       :scope="scope"
       :compact-mode="compactMode"
       :option-color-variant-attribute="optionColorVariantAttribute"
+      :option-variant-mapping="optionVariantMapping"
+      :referencing-field="referencingField"
       @update:value="$emit('update:value', $event)"
       @popup-opened="$emit('popup-opened')"
       @popup-closed="$emit('popup-closed')"
+      @escape="$emit('escape')"
       @goto="$emit('goto', $event)"
     />
   </div>
 </template>
 
 <script lang="ts">
-import { Component, Prop, Vue } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
+import { toNative, Component, Prop, Vue } from 'vue-facing-decorator'
 import type {
   IEntityRef,
   IFieldRef,
   RowId,
   SchemaName,
 } from '@ozma-io/ozmadb-js/client'
+import { namespace } from '@/state/decorators'
 
 import type {
   IReferenceSelectAction,
@@ -50,16 +53,18 @@ import { EntriesRef } from '@/state/entries'
 import { IQuery } from '@/state/query'
 import type { ScopeName } from '@/state/staging_changes'
 import type { ColorVariantAttribute } from '@/utils_colors'
+import type { IConvertedBoundMapping } from '@/user_views/combined'
 import { UserString, isOptionalUserString } from '@/state/translations'
 
 const query = namespace('query')
 
 @Component({
+  emits: ['escape', 'goto', 'popup-closed', 'popup-opened', 'update:value'],
   components: {
     ReferenceMultiSelect,
   },
 })
-export default class ReferenceField extends Vue {
+export class ReferenceField extends Vue {
   @Prop({ type: Array, default: () => [] })
   selectViews!: IReferenceSelectAction[]
   @Prop({ required: true }) value!: number | null
@@ -81,6 +86,9 @@ export default class ReferenceField extends Vue {
   @Prop({ validator: isOptionalUserString }) label!: UserString | undefined
   @Prop({ type: Boolean, default: false }) compactMode!: boolean
   @Prop({ type: Object }) optionColorVariantAttribute!: ColorVariantAttribute
+  @Prop({ type: Object }) optionVariantMapping!:
+    | IConvertedBoundMapping
+    | undefined
 
   get referenceValue(): IReferenceValue {
     return {
@@ -113,6 +121,8 @@ export default class ReferenceField extends Vue {
     }
   }
 }
+
+export default toNative(ReferenceField)
 </script>
 
 <style lang="scss" scoped>

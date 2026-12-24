@@ -1,59 +1,54 @@
 <template>
-  <fragment>
-    <b-input-group v-if="!isCellEdit">
-      <b-input
-        :id="inputId"
-        ref="control"
-        :class="[
-          'input-field',
-          {
-            readonly: disabled,
-          },
-        ]"
-        :style="{ textAlign }"
-        autocomplete="off"
-        :type="type"
-        :value="value"
-        :readonly="disabled"
-        @keydown.enter.prevent
-        @input="updateInput"
-        @focus="onFocus"
-        @blur="$emit('blur', $event)"
-      />
-      <b-input-group-append
-        v-if="qrcodeInput || textLink"
-        class="append-button"
-      >
-        <ButtonItem v-if="textLink" :button="textLinkButton" />
-        <ButtonItem v-if="qrcodeInput" :button="qrCodeButton" />
-      </b-input-group-append>
-    </b-input-group>
-    <!-- eslint-disable vue/no-deprecated-v-on-native-modifier -->
-    <div class="textarea-container">
-      <textarea-autosize
-        v-if="isCellEdit"
-        ref="controlTextarea"
-        :value="value"
-        :readonly="disabled"
-        rows="1"
-        class="input-textarea"
-        :style="{ textAlign }"
-        :min-height="40"
-        @input="updateInput"
-        @focus.native="onFocus"
-        @blur.native="$emit('blur', $event)"
-        @keydown.escape.native.prevent="$emit('blur', $event)"
-        @keydown.enter.native.prevent.stop="onPressEnter"
-        @keydown.tab.native.prevent.stop="onPressTab"
-      />
-      <ButtonItem v-if="isCellEdit && qrcodeInput" :button="qrCodeButton" />
-    </div>
-    <QRCodeScannerModal ref="scanner" raw @select="updateInput" />
-  </fragment>
+  <UiInputGroup v-if="!isCellEdit || editorialCell">
+    <UiInput
+      :id="inputId"
+      ref="control"
+      :class="[
+        'input-field',
+        {
+          readonly: disabled,
+        },
+      ]"
+      :style="{ textAlign }"
+      autocomplete="off"
+      :type="type"
+      :value="value"
+      :readonly="disabled"
+      @keydown="onTextKeydown"
+      @input="updateInput"
+      @focus="onFocus"
+      @blur="$emit('blur', $event)"
+    />
+    <UiInputAppend v-if="qrcodeInput || textLink" class="append-button">
+      <ButtonItem v-if="textLink" :button="textLinkButton" />
+      <ButtonItem v-if="qrcodeInput" :button="qrCodeButton" />
+    </UiInputAppend>
+  </UiInputGroup>
+  <div v-if="!editorialCell" class="textarea-container">
+    <textarea-autosize
+      v-if="isCellEdit"
+      ref="controlTextarea"
+      :value="value"
+      :readonly="disabled"
+      rows="1"
+      class="input-textarea"
+      :style="{ textAlign }"
+      :min-height="40"
+      @input="updateInput"
+      @focus="onFocus"
+      @blur="$emit('blur', $event)"
+      @keydown.escape.prevent="$emit('blur', $event)"
+      @keydown.enter.prevent.stop="onPressEnter"
+      @keydown.tab.prevent.stop="onPressTab"
+    />
+    <ButtonItem v-if="isCellEdit && qrcodeInput" :button="qrCodeButton" />
+  </div>
+  <QRCodeScannerModal ref="scanner" raw @select="updateInput" />
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop, Watch } from 'vue-property-decorator'
+import { nextTick } from 'vue'
+import { toNative, Vue, Component, Prop, Watch } from 'vue-facing-decorator'
 import { Debounce } from 'vue-debounce-decorator'
 import Textarea from '@/components/form/Textarea.vue'
 import QRCodeScannerModal from '@/components/qrcode/QRCodeScannerModal.vue'
@@ -61,16 +56,17 @@ import ButtonItem from '@/components/buttons/ButtonItem.vue'
 import { Button } from '@/components/buttons/buttons'
 import { findLink } from '@/utils'
 import type { TextLink } from '@/utils'
-import { bootstrapVariantAttribute } from '@/utils_colors'
+import { themeVariantAttribute } from '@/utils_colors'
 
 @Component({
+  emits: ['blur', 'enter-pressed', 'focus', 'input', 'tab-pressed'],
   components: {
     Textarea,
     QRCodeScannerModal,
     ButtonItem,
   },
 })
-export default class Input extends Vue {
+export class Input extends Vue {
   @Prop() value!: unknown
   @Prop({ type: Boolean }) disabled!: boolean
   @Prop({ type: String, default: 'text' }) type!: string
@@ -79,30 +75,58 @@ export default class Input extends Vue {
   // FIXME: remove this and style parent nodes instead.
   // Perhaps we need "autosize" prop instead?
   @Prop({ type: Boolean, default: false }) isCellEdit!: boolean
+  @Prop({ type: Boolean, default: false }) editorialCell!: boolean
   @Prop({ type: String }) backgroundColor!: string
   @Prop({ type: String, default: 'left' }) textAlign!: string
 
-  private textLink: TextLink | null = null
+  textLink: TextLink | null = null
 
-  private get qrCodeButton(): Button {
+  get qrCodeButton(): Button {
     return {
       type: 'callback',
       icon: 'qr_code_2',
-      variant: bootstrapVariantAttribute('outline-info'),
-      callback: () => (this.$refs.scanner as QRCodeScannerModal).scan(),
+      variant: themeVariantAttribute('outline-info'),
+      callback: () =>
+        (this.$refs.scanner as InstanceType<typeof QRCodeScannerModal>).scan(),
     }
   }
 
-  private get inputId(): string {
+  get inputId(): string {
     return `${this.uid}-input`
   }
 
-  private onPressEnter(event: KeyboardEvent) {
+  onPressEnter(event: KeyboardEvent) {
     this.$emit('enter-pressed', event)
   }
 
-  private onPressTab(event: KeyboardEvent) {
+  onPressTab(event: KeyboardEvent) {
     this.$emit('tab-pressed', event)
+  }
+
+  onTextKeydown(event: KeyboardEvent) {
+    if (!this.editorialCell) {
+      if (event.key === 'Enter') event.preventDefault()
+      return
+    }
+
+    if (event.isComposing) return
+    switch (event.key) {
+      case 'Enter':
+        event.preventDefault()
+        event.stopPropagation()
+        this.onPressEnter(event)
+        break
+      case 'Tab':
+        event.preventDefault()
+        event.stopPropagation()
+        this.onPressTab(event)
+        break
+      case 'Escape':
+        event.preventDefault()
+        event.stopPropagation()
+        this.$emit('blur', event)
+        break
+    }
   }
 
   @Debounce(1000)
@@ -129,7 +153,7 @@ export default class Input extends Vue {
     /* eslint-enable */
   }
 
-  private get textLinkButton(): Button | null {
+  get textLinkButton(): Button | null {
     if (this.textLink === null) return null
 
     return {
@@ -140,18 +164,21 @@ export default class Input extends Vue {
         href: this.textLink.href,
         target: 'blank',
       },
-      variant: bootstrapVariantAttribute('outline-primary'),
+      variant: themeVariantAttribute('outline-primary'),
     }
   }
 
   private mounted() {
     if (this.autofocus) {
-      void Vue.nextTick().then(() => {
+      void nextTick().then(() => {
         if (this.isCellEdit) {
-          const controlTextareaElement = (this.$refs.controlTextarea as Vue)
-            .$el as HTMLInputElement
-          controlTextareaElement.focus()
-          this.setCursorPositionEnd(controlTextareaElement)
+          const control = this.editorialCell
+            ? this.$refs.control
+            : this.$refs.controlTextarea
+          const element = (control as InstanceType<typeof Vue> | undefined)
+            ?.$el as HTMLInputElement | HTMLTextAreaElement | undefined
+          element?.focus()
+          if (element) this.setCursorPositionEnd(element)
         } else {
           ;(this.$refs.control as any)?.focus()
         }
@@ -173,13 +200,13 @@ export default class Input extends Vue {
     }
   }
 
-  private onFocus(evt: Event) {
+  onFocus(evt: Event) {
     this.$emit('focus', evt)
   }
 
-  private setCursorPositionEnd(controlElement: HTMLInputElement) {
-    if (!controlElement) return
-
+  private setCursorPositionEnd(
+    controlElement: HTMLInputElement | HTMLTextAreaElement,
+  ) {
     let selectionStart = 0
     if (typeof this.value === 'string') {
       selectionStart = this.value.length
@@ -187,19 +214,23 @@ export default class Input extends Vue {
     if (typeof this.value === 'number') {
       selectionStart = String(this.value).length
     }
-    controlElement.selectionStart = selectionStart
+    if (controlElement.selectionStart !== null) {
+      controlElement.setSelectionRange(selectionStart, selectionStart)
+    }
   }
 
-  private updateInput(value: string) {
+  updateInput(value: string) {
     if (this.value !== value) {
       this.$emit('input', value)
     }
   }
 }
+
+export default toNative(Input)
 </script>
 
 <style lang="scss" scoped>
-::v-deep .form-control {
+:deep(.ui-input) {
   border-radius: 0.5rem;
   background-color: transparent;
   padding: 0.5rem 0.75rem;
@@ -234,7 +265,7 @@ export default class Input extends Vue {
   outline: none;
 }
 
-.append-button ::v-deep .btn {
+.append-button :deep(.ui-button) {
   border-radius: 0 0.5rem 0.5rem 0;
   padding: 0.4rem 0.3rem;
 }

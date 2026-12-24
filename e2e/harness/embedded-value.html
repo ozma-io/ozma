@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { createApp, h, reactive } from 'vue'
+      import { store } from '/src/main.ts'
+      import embeddedUrl from '@ozma-io/ozma-embedded/embedded?url'
+      import EmbeddedContainer from '/src/components/EmbeddedContainer.vue'
+
+      // An iframe control as a user view renders it: the markup loads
+      // ozma-embedded and waits for the control value.
+      const srcdoc = `<html><head>
+        <script src="${new URL(embeddedUrl, location.href)}"><\/script>
+        <script>
+          window.Ozma.addValueHandler((current) => {
+            window.received = current.value
+          })
+        <\/script>
+      </head><body></body></html>`
+
+      window.errors = []
+      window.addEventListener('error', (event) =>
+        window.errors.push(String(event.message)),
+      )
+      const value = reactive({ id: 12752, phone: '+7 (900) 123-45-67' })
+      const app = createApp({
+        render: () => h(EmbeddedContainer, { srcdoc, isControl: true, value }),
+      })
+      app.use(store)
+      app.mount('#app')
+      window.harnessReady = true
+    </script>
+  </body>
+</html>

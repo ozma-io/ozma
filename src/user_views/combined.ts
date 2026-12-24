@@ -1,4 +1,4 @@
-import Vue from 'vue'
+import { reactive } from 'vue'
 import { Store } from 'vuex'
 import {
   IExecutedValue,
@@ -33,6 +33,7 @@ import {
   equalEntityRef,
   IUpdatedValue,
   valueFromRaw,
+  valueEquals,
   valueIsNull,
   valueToText,
 } from '@/values'
@@ -43,6 +44,7 @@ import {
   IReferencedField,
 } from '@/state/entries'
 
+import type { RealtimeSnapshot } from './realtime'
 import { IEntitiesState } from '../state/entities'
 
 export interface IValueInfo {
@@ -53,6 +55,7 @@ export interface IValueInfo {
 }
 
 export interface ICombinedValue extends IExecutedValue {
+  realtimeChange?: string
   // `undefined` here means that value didn't pass validation
   value: unknown
   // See `values.ts` for explanation of this. The idea is to use `rawValue` everywhere when it's defined,
@@ -192,7 +195,6 @@ export const rowKey = (ref: RowRef): unknown => {
   }
 }
 
-// These are not expected to be run after initialization ends, hence we don't use `Vue.set`.
 const insertUpdateMapping = (
   updateMapping: UpdateMapping,
   ref: IFieldRef,
@@ -262,24 +264,24 @@ const vueInsertUpdateMapping = (
   let entitiesMapping = updateMapping[ref.entity.schema]
   if (entitiesMapping === undefined) {
     entitiesMapping = {}
-    Vue.set(updateMapping, ref.entity.schema, entitiesMapping)
+    updateMapping[ref.entity.schema] = entitiesMapping
   }
   let rowsMapping = entitiesMapping[ref.entity.name]
   if (rowsMapping === undefined) {
     rowsMapping = {}
-    Vue.set(entitiesMapping, ref.entity.name, rowsMapping)
+    entitiesMapping[ref.entity.name] = rowsMapping
   }
 
   let fieldsMapping = rowsMapping[id]
   if (fieldsMapping === undefined) {
     fieldsMapping = {}
-    Vue.set(rowsMapping, id, fieldsMapping)
+    rowsMapping[id] = fieldsMapping
   }
 
   let valuesMapping = fieldsMapping[ref.name]
   if (valuesMapping === undefined) {
     valuesMapping = []
-    Vue.set(fieldsMapping, ref.name, valuesMapping)
+    fieldsMapping[ref.name] = valuesMapping
   }
 
   valuesMapping.push(valueRef)
@@ -293,7 +295,7 @@ const vueInsertMainRowMapping = (
   let rowsMapping = mainRowMapping[id]
   if (rowsMapping === undefined) {
     rowsMapping = []
-    Vue.set(mainRowMapping, id, rowsMapping)
+    mainRowMapping[id] = rowsMapping
   }
 
   rowsMapping.push(rowRef)
@@ -306,9 +308,9 @@ const setUpdatedPun = (
 ) => {
   const pun = summaries[ref]
   if (pun === undefined) {
-    Vue.set(value, 'pun', null)
+    value.pun = null
   } else {
-    Vue.set(value, 'pun', pun)
+    value.pun = pun
   }
 }
 
@@ -317,10 +319,10 @@ const clearUpdatedValue = (value: ICombinedValue) => {
   value.value = value.initialValue
   if ('pun' in value) {
     console.assert(value.initialPun !== undefined)
-    Vue.set(value, 'pun', value.initialPun)
+    value.pun = value.initialPun
   }
   if ('rawValue' in value) {
-    Vue.set(value, 'rawValue', value.value)
+    value.rawValue = value.value
   }
 }
 
@@ -357,6 +359,7 @@ export interface ICommonUserViewData {
 
 export interface IConvertedBoundMapping {
   entries: Record<string | number, unknown>
+  rawEntries?: Array<{ when: unknown; value: unknown }>
   default: unknown
 }
 
@@ -586,13 +589,18 @@ export interface IUserViewHandler<ValueT, RowT, ViewT> {
 }
 
 export interface ICombinedUserViewDataParams extends ICommonUserViewData {
+  realtime?: RealtimeSnapshot
+  realtimeLimit?: number
   complete: boolean
+  // Server skipped `request_lines_number()`; the count has to be fetched separately.
+  deferredRequestLinesNumber?: boolean
 }
 
 export interface ICombinedUserViewParams<T>
   extends ICombinedUserViewDataParams {
   store: Store<any>
   defaultRawValues: Record<string, any>
+  realtimeChange?: string
   oldLocal: ICombinedUserViewT<T> | null
   rowLoadState: IRowLoadState
   handler: T
@@ -624,6 +632,10 @@ const convertAttributeMapping = (
     entries: Object.fromEntries(
       mapping.entries.map((entry) => [entry.when, entry.value]),
     ),
+    rawEntries: mapping.entries.map((entry) => ({
+      when: entry.when,
+      value: entry.value,
+    })),
     default: mapping.default,
   }
 }
@@ -846,6 +858,19 @@ export class CombinedUserView<
         )
         row.values.forEach((value, colI) => {
           const oldValue = oldRow?.values[colI]
+          if (
+            params.realtimeChange &&
+            oldLocal &&
+            (!oldValue ||
+              value.pun !== oldValue.pun ||
+              !valueEquals(
+                this.info.columns[colI].valueType,
+                value.value,
+                oldValue.value,
+              ))
+          ) {
+            value.realtimeChange = params.realtimeChange
+          }
           value.extra = this.handler.createLocalValue(
             this,
             rowI,
@@ -977,7 +1002,7 @@ export class CombinedUserView<
         }
         // New object because otherwise Vue won't detect changes.
         const value: IExtendedValue<ValueT> = { ...oldValue, ...updatedValue }
-        Vue.set(row.values, valueRef.column, value)
+        row.values[valueRef.column] = value
         if (fieldType) {
           this.setOrRequestUpdatedPun(value, fieldType, (newValue) => {
             this.handler.updateValue(
@@ -1008,7 +1033,7 @@ export class CombinedUserView<
           previous: currentValue(oldValue),
         }
         const value: IExtendedValue<ValueT> = { ...oldValue, ...updatedValue }
-        Vue.set(row.values, valueRef.column, value)
+        row.values[valueRef.column] = value
         if (fieldType) {
           this.setOrRequestUpdatedPun(value, fieldType, (newValue) => {
             this.handler.updateAddedValue(
@@ -1104,7 +1129,7 @@ export class CombinedUserView<
       }
     })
 
-    Vue.set(this.newRows, id, row)
+    this.newRows[id] = row as IExtendedAddedRow<ValueT, RowT>
     this.newRowsOrder.push(id)
     return row
   }
@@ -1123,33 +1148,25 @@ export class CombinedUserView<
       ValueT,
       RowT
     >
-    Vue.set(
+    row.extra = this.handler.createAddedLocalRow(
+      this,
+      id,
       row,
-      'extra',
-      this.handler.createAddedLocalRow(
+      undefined,
+      undefined,
+      meta,
+    )
+    row.values.forEach((value, colI) => {
+      value.extra = this.handler.createAddedLocalValue(
         this,
         id,
         row,
+        colI,
+        value,
+        undefined,
         undefined,
         undefined,
         meta,
-      ),
-    )
-    row.values.forEach((value, colI) => {
-      Vue.set(
-        value,
-        'extra',
-        this.handler.createAddedLocalValue(
-          this,
-          id,
-          row,
-          colI,
-          value,
-          undefined,
-          undefined,
-          undefined,
-          meta,
-        ),
       )
     })
     this.handler.postInitAddedRow(this, id, row, undefined, undefined, meta)
@@ -1161,13 +1178,13 @@ export class CombinedUserView<
       return
     }
 
-    Vue.set(newRow, 'newId', newId)
+    newRow.newId = newId
 
     newRow.values.forEach((value, colI) => {
       if (!value.info) return
 
       value.info.id = newId
-      Vue.set(value, 'initialValue', value.value)
+      value.initialValue = value.value
 
       const fieldRef = value.info.fieldRef
       const valueRef: IAddedValueRef = {
@@ -1207,7 +1224,7 @@ export class CombinedUserView<
         previous: currentValue(oldValue),
       }
       const value: IExtendedValue<ValueT> = { ...oldValue, ...updatedValue }
-      Vue.set(newRow.values, colI, value)
+      newRow.values[colI] = value
       if (fieldType) {
         this.setOrRequestUpdatedPun(value, fieldType, (newValue) => {
           this.handler.updateAddedValue(
@@ -1318,7 +1335,7 @@ export class CombinedUserView<
       throw new Error('Impossible')
     }
     this.newRowsOrder.splice(pos, 1)
-    Vue.delete(this.newRows, id)
+    delete this.newRows[id]
     this.handler.deleteAddedRow(this, id, row, meta)
   }
 
@@ -1353,9 +1370,9 @@ export class CombinedUserView<
     let schemaEntries = this.entries[entityRef.schema]
     if (!schemaEntries) {
       schemaEntries = {}
-      Vue.set(this.entries, entityRef.schema, schemaEntries)
+      this.entries[entityRef.schema] = schemaEntries
     }
-    Vue.set(schemaEntries, entityRef.name, entries)
+    schemaEntries[entityRef.name] = entries
   }
 
   private setPunFromCache<TValue extends ICombinedValue>(
@@ -1367,7 +1384,7 @@ export class CombinedUserView<
     if (summaries) {
       setUpdatedPun(summaries, value, ref)
     } else {
-      Vue.set(value, 'pun', null)
+      value.pun = null
     }
   }
 
@@ -1382,7 +1399,7 @@ export class CombinedUserView<
     const ref = currentValue(value) as number | null
 
     if (valueIsNull(ref)) {
-      Vue.set(value, 'pun', null)
+      value.pun = null
       return
     }
 
@@ -1404,6 +1421,8 @@ export class CombinedUserView<
       setUpdatedPun(summaries.entries, value, ref)
     } else {
       void (async () => {
+        // The view is rendered by now, writes to the raw object go unnoticed.
+        const shownValue = reactive(value) as TValue
         try {
           const puns = (await this.store.dispatch('entries/getEntriesByIds', {
             ref: entriesRef,
@@ -1412,14 +1431,14 @@ export class CombinedUserView<
           })) as Record<RowId, string>
           const pending = puns[ref]
           if (pending !== undefined) {
-            Vue.set(value, 'pun', pending)
+            shownValue.pun = pending
           } else {
-            Vue.set(value, 'pun', null)
+            shownValue.pun = null
           }
         } catch (e) {
-          this.setPunFromCache(value, fieldType.entity, ref)
+          this.setPunFromCache(shownValue, fieldType.entity, ref)
         }
-        delayedUpdateValue(value)
+        delayedUpdateValue(shownValue)
       })()
     }
   }
@@ -1634,13 +1653,9 @@ export class CombinedUserView<
         value.initialValue = value.value
         if (value.pun !== undefined) {
           if (value.pun === null) {
-            Vue.set(
-              value,
-              'pun',
-              valueToText(columnInfo.valueType, value.value),
-            )
+            value.pun = valueToText(columnInfo.valueType, value.value)
           } else {
-            Vue.set(value, 'pun', String(value.pun))
+            value.pun = String(value.pun)
           }
           value.initialPun = value.pun!
         }

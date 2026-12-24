@@ -65,6 +65,8 @@ export interface IUpdatedValue {
   rawValue: unknown
   // `undefined` here means that value didn't pass validation
   value: unknown
+  allowSignedGroupedNumber?: boolean
+  studioUndoOwner?: string
 }
 
 // Should be in sync with `valueFromRaw` and be idempotent.
@@ -177,11 +179,28 @@ const stringToMaybeBool = (str: string) => {
   }
 }
 
+export const allowsSignedGroupedNumber = (
+  type: FieldType | undefined,
+  attribute: unknown,
+): boolean =>
+  attribute === true && (type?.type === 'int' || type?.type === 'decimal')
+
+const groupedNumber =
+  /^[+-]?[0-9]{1,3}(?:[ \u00a0\u2009\u202f][0-9]{3})+(?:\.[0-9]*)?$/u
+const groupingSpaces = /[ \u00a0\u2009\u202f]/gu
+
 export const valueFromRaw = (
   { fieldType, isNullable }: IFieldInfo,
   rawValue: unknown,
+  allowSignedGroupedNumber = false,
 ): unknown => {
-  const value = typeof rawValue === 'string' ? rawValue.trim() : rawValue
+  const trimmed = typeof rawValue === 'string' ? rawValue.trim() : rawValue
+  const value =
+    allowsSignedGroupedNumber(fieldType, allowSignedGroupedNumber) &&
+    typeof trimmed === 'string' &&
+    groupedNumber.test(trimmed)
+      ? trimmed.replace(groupingSpaces, '')
+      : trimmed
 
   if (valueIsNull(value)) {
     return isNullable ? null : undefined

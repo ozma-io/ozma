@@ -3,6 +3,8 @@
         "en": {
             "account": "Account",
             "theme": "Theme",
+            "studio_light": "Editorial Studio · Light",
+            "studio_dark": "Editorial Studio · Dark",
             "invite_user": "Invite",
             "workspaces": "Workspaces",
             "documentation": "Documentation",
@@ -14,6 +16,15 @@
             "disable_development_mode": "Disable development mode",
             "development_mode_indicator": "Development mode is on",
             "change_language": "Language",
+            "vertical_borders": "Vertical borders",
+            "vertical_borders_on": "on",
+            "vertical_borders_off": "off",
+            "ui_animations": "Animations",
+            "ui_animations_on": "on",
+            "ui_animations_off": "off",
+            "form_sub_block_monochrome": "Monochrome blocks",
+            "form_sub_block_monochrome_on": "on",
+            "form_sub_block_monochrome_off": "off",
             "en": "English",
             "es": "Spanish (Español)",
             "ru": "Russian (Русский)",
@@ -22,6 +33,8 @@
         "ru": {
             "account": "Профиль",
             "theme": "Тема",
+            "studio_light": "Editorial Studio · Светлая",
+            "studio_dark": "Editorial Studio · Тёмная",
             "invite_user": "Пригласить",
             "workspaces": "Базы",
             "documentation": "Документация",
@@ -33,6 +46,15 @@
             "disable_development_mode": "Выключить режим разработки",
             "development_mode_indicator": "Включён режим разработки",
             "change_language": "Язык",
+            "vertical_borders": "Вертикальные границы",
+            "vertical_borders_on": "вкл",
+            "vertical_borders_off": "выкл",
+            "ui_animations": "Анимации",
+            "ui_animations_on": "вкл",
+            "ui_animations_off": "выкл",
+            "form_sub_block_monochrome": "Однотонные блоки",
+            "form_sub_block_monochrome_on": "вкл",
+            "form_sub_block_monochrome_off": "выкл",
             "en": "Английский (English)",
             "es": "Испанский (Español)",
             "ru": "Русский",
@@ -41,6 +63,8 @@
         "es": {
             "account": "La cuenta",
             "theme": "El tema",
+            "studio_light": "Editorial Studio · Clara",
+            "studio_dark": "Editorial Studio · Oscura",
             "invite_user": "Invitar",
             "workspaces": "Espacios de Trabajo",
             "documentation": "La documentación",
@@ -52,6 +76,15 @@
             "disable_development_mode": "Deshabilitar el modo de desarrollo",
             "development_mode_indicator": "El modo de desarrollo está activado",
             "change_language": "El idioma",
+            "vertical_borders": "Bordes verticales",
+            "vertical_borders_on": "activados",
+            "vertical_borders_off": "desactivados",
+            "ui_animations": "Animaciones",
+            "ui_animations_on": "activadas",
+            "ui_animations_off": "desactivadas",
+            "form_sub_block_monochrome": "Bloques monocromáticos",
+            "form_sub_block_monochrome_on": "activados",
+            "form_sub_block_monochrome_off": "desactivados",
             "en": "Inglés (English)",
             "es": "Español",
             "ru": "Ruso (Русский)",
@@ -65,6 +98,9 @@
   <popper
     ref="popup"
     trigger="clickToOpen"
+    transition="ozma-popover"
+    enter-active-class="ozma-popover-enter-active"
+    leave-active-class="ozma-popover-leave-active"
     :style="{ height: '2rem' }"
     :visible-arrow="false"
     :options="{
@@ -78,9 +114,16 @@
     }"
     :disabled="!show"
     :force-show="show"
-    @documentClick="show = false"
+    @document-click="show = false"
+    @escape="show = false"
   >
-    <div class="popper">
+    <div
+      class="popper"
+      :class="{
+        'editorial-header-dropdown editorial-profile-dropdown':
+          editorialDropdown,
+      }"
+    >
       <div class="profile-block">
         <Avatar round :size="2.625" :username="username" />
         <div class="user-info">
@@ -94,29 +137,32 @@
       </div>
       <ButtonList :buttons="buttons" @goto="$emit('goto', $event)" />
     </div>
-    <!-- eslint-disable vue/no-deprecated-slot-attribute -->
-    <button
-      slot="reference"
-      type="button"
-      class="material-button rounded-circle clear-option-button"
-      :style="{ padding: 0 }"
-      @click.capture="show = !show"
-    >
-      <Avatar round :username="username" />
-    </button>
+    <template #reference>
+      <button
+        type="button"
+        class="profile-trigger material-button oz:rounded-[50%]! clear-option-button"
+        :aria-label="$t('account').toString()"
+        :aria-expanded="show ? 'true' : 'false'"
+        :style="{ padding: 0 }"
+        @click.capture="show = !show"
+      >
+        <Avatar round :username="username" />
+      </button>
+    </template>
   </popper>
 </template>
 
 <script lang="ts">
-import { namespace } from 'vuex-class'
-import { Component, Vue } from 'vue-property-decorator'
-import Popper from 'vue-popperjs'
+import { toNative, Component, Prop, Vue } from 'vue-facing-decorator'
+import { namespace } from '@/state/decorators'
+import Popper from '@/components/common/OzmaPopper.vue'
 
 import * as Api from '@/api'
 import { Button } from '@/components/buttons/buttons'
 import { defaultVariantAttribute, IThemeRef } from '@/utils_colors'
+import { darkEditorialTheme, isEditorialTheme } from '@/utils/glass2'
 import { CurrentAuth, getAuthedLink, INoAuth } from '@/state/auth'
-import { eventBus } from '@/main'
+import { eventBus } from '@/eventBus'
 import { CurrentSettings, DisplayMode } from '@/state/settings'
 import ButtonList from '@/components/buttons/ButtonList.vue'
 import Avatar from '@/components/Avatar.vue'
@@ -124,8 +170,9 @@ import Avatar from '@/components/Avatar.vue'
 const auth = namespace('auth')
 const settings = namespace('settings')
 
-@Component({ components: { ButtonList, Popper, Avatar } })
-export default class AppHeader extends Vue {
+@Component({ emits: ['goto'], components: { ButtonList, Popper, Avatar } })
+export class AppHeader extends Vue {
+  @Prop({ type: Boolean, default: false }) editorialDropdown!: boolean
   @auth.State('current') currentAuth!: CurrentAuth | INoAuth | null
   @settings.State('current') currentSettings!: CurrentSettings
   @settings.Action('setCurrentTheme') setCurrentTheme!: (
@@ -143,19 +190,19 @@ export default class AppHeader extends Vue {
   @auth.Action('logout') logout!: () => Promise<void>
   @auth.Action('login') login!: () => Promise<void>
 
-  private show = false
+  show = false
 
-  private get username() {
+  get username() {
     const currentAuth = this.currentAuth as CurrentAuth | null
     return currentAuth?.username ?? currentAuth?.email ?? null
   }
 
-  private get userEmail() {
+  get userEmail() {
     const currentAuth = this.currentAuth as CurrentAuth | null
     return currentAuth?.email ?? null
   }
 
-  private get showUsername() {
+  get showUsername() {
     return this.userEmail !== this.username
   }
 
@@ -179,7 +226,7 @@ export default class AppHeader extends Vue {
     const locale = this.$i18n.locale
     return Object.entries(this.currentSettings.themes).flatMap(
       ([schemaName, themesSchema]) => {
-        return Object.entries(themesSchema).map(([themeName, theme]) => {
+        return Object.entries(themesSchema).flatMap(([themeName, theme]) => {
           const ref = {
             schema: schemaName,
             name: themeName,
@@ -192,18 +239,103 @@ export default class AppHeader extends Vue {
           } else {
             name = `${schemaName}.${themeName}`
           }
-          return {
-            caption: name,
-            variant: defaultVariantAttribute,
-            type: 'callback',
-            callback: () => this.setCurrentTheme(ref),
+          const options: Button[] = [
+            {
+              caption: name,
+              variant: defaultVariantAttribute,
+              type: 'callback',
+              callback: () => {
+                void this.setCurrentTheme(ref)
+              },
+            },
+          ]
+          if (isEditorialTheme(ref)) {
+            options.push({
+              caption: this.$t(
+                themeName === darkEditorialTheme
+                  ? 'studio_dark'
+                  : 'studio_light',
+              ).toString(),
+              variant: defaultVariantAttribute,
+              type: 'callback',
+              callback: () => {
+                void this.setCurrentTheme({ ...ref, appearance: 'studio' })
+              },
+            })
           }
+          return options
         })
       },
     )
   }
 
-  private get buttons() {
+  private get tableVerticalBordersEnabled(): boolean {
+    return this.currentSettings.getEntry(
+      'table_vertical_borders',
+      Boolean,
+      true,
+    )
+  }
+
+  private toggleTableVerticalBorders() {
+    const value = this.tableVerticalBordersEnabled ? 'false' : 'true'
+    void this.writeUserSettings({
+      name: 'table_vertical_borders',
+      value,
+    })
+  }
+
+  private get tableVerticalBordersCaption(): string {
+    const stateText = this.$t(
+      this.tableVerticalBordersEnabled
+        ? 'vertical_borders_on'
+        : 'vertical_borders_off',
+    ).toString()
+    return `${this.$t('vertical_borders')}: ${stateText}`
+  }
+
+  private get uiAnimationsEnabled(): boolean {
+    return this.currentSettings.getEntry('ui_animations_enabled', Boolean, true)
+  }
+
+  private toggleUiAnimations() {
+    const value = this.uiAnimationsEnabled ? 'false' : 'true'
+    void this.writeUserSettings({
+      name: 'ui_animations_enabled',
+      value,
+    })
+  }
+
+  private get uiAnimationsCaption(): string {
+    const stateText = this.$t(
+      this.uiAnimationsEnabled ? 'ui_animations_on' : 'ui_animations_off',
+    ).toString()
+    return `${this.$t('ui_animations')}: ${stateText}`
+  }
+
+  private get formSubBlockMonochromeEnabled(): boolean {
+    return this.currentSettings.getEntry(
+      'form_sub_block_monochrome',
+      Boolean,
+      false,
+    )
+  }
+
+  private toggleFormSubBlockMonochrome() {
+    const value = this.formSubBlockMonochromeEnabled ? 'false' : 'true'
+    void this.writeUserSettings({ name: 'form_sub_block_monochrome', value })
+  }
+
+  private get formSubBlockMonochromeCaption(): string {
+    const stateText = this.$t(
+      this.formSubBlockMonochromeEnabled
+        ? 'form_sub_block_monochrome_on'
+        : 'form_sub_block_monochrome_off',
+    ).toString()
+    return `${this.$t('form_sub_block_monochrome')}: ${stateText}`
+  }
+
+  get buttons() {
     const buttons: Button[] = []
 
     if (this.currentAuth?.refreshToken) {
@@ -219,16 +351,34 @@ export default class AppHeader extends Vue {
         variant: defaultVariantAttribute,
       })
     }
-    /*
     if (this.themeButtons.length > 0) {
       buttons.push({
-        caption: this.$t("theme").toString(),
-        type: "button-group",
+        caption: this.$t('theme').toString(),
+        type: 'button-group',
         buttons: this.themeButtons,
         variant: defaultVariantAttribute,
-      });
+      })
+      buttons.push({
+        caption: this.tableVerticalBordersCaption,
+        type: 'callback',
+        callback: () => this.toggleTableVerticalBorders(),
+        variant: defaultVariantAttribute,
+      })
     }
-    */
+
+    buttons.push({
+      caption: this.uiAnimationsCaption,
+      type: 'callback',
+      callback: () => this.toggleUiAnimations(),
+      variant: defaultVariantAttribute,
+    })
+
+    buttons.push({
+      caption: this.formSubBlockMonochromeCaption,
+      type: 'callback',
+      callback: () => this.toggleFormSubBlockMonochrome(),
+      variant: defaultVariantAttribute,
+    })
 
     buttons.push({
       caption: this.$t('change_language').toString(),
@@ -274,7 +424,11 @@ export default class AppHeader extends Vue {
           caption: this.$t('documentation').toString(),
           variant: defaultVariantAttribute,
           type: 'link',
-          link: { type: 'href', href: 'https://wiki.ozma.io', target: 'blank' },
+          link: {
+            type: 'href',
+            href: 'https://wiki.ozma.io',
+            target: 'blank',
+          },
         })
 
         buttons.push({
@@ -340,6 +494,8 @@ export default class AppHeader extends Vue {
     return buttons
   }
 }
+
+export default toNative(AppHeader)
 </script>
 
 <style lang="scss" scoped>
@@ -367,12 +523,12 @@ export default class AppHeader extends Vue {
   align-items: flex-start;
 }
 .user-name {
-  color: #1f1f1f;
+  color: var(--default-foregroundColor);
   font-weight: 600;
   font-size: 0.875rem;
 }
 .user-email {
-  color: #3d3d3d;
+  color: var(--default-foregroundDarkerColor);
   font-weight: 500;
   font-size: 0.75rem;
 }

@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+  <body>
+    <script type="module">
+      import { attrToLink } from '/src/links.ts'
+      import { formatValueToHtml } from '/src/user_views/format.ts'
+
+      window.formatArray = (value) =>
+        formatValueToHtml(
+          { type: 'array', subtype: { type: 'string' } },
+          { value },
+        )
+      window.linkHref = (link) => attrToLink(link)?.href ?? null
+      window.harnessReady = true
+    </script>
+  </body>
+</html>

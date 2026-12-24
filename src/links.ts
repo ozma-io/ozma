@@ -1,5 +1,14 @@
 import { IActionRef } from '@ozma-io/ozmadb-js/client'
 import { z } from 'zod'
+import { attrToConfirm, IButtonConfirm } from '@/components/buttons/buttons'
+import {
+  confirm as requestConfirmation,
+  hideToast,
+  openPopup,
+  toast,
+} from '@/components/ui/overlays/services'
+import { attrToPopup, IPopup } from '@/popup'
+import { eventBus } from '@/eventBus'
 
 import { app } from '@/main'
 import {
@@ -13,7 +22,7 @@ import {
   selfIdArgs,
   refIdArgs,
 } from '@/state/query'
-import { randomId, waitTimeout } from '@/utils'
+import { isSafeHref, randomId, waitTimeout, parseResponseJson } from '@/utils'
 import { saveAndRunAction } from '@/state/actions'
 import { router, i18n } from '@/modules'
 import { IValueInfo } from '@/user_views/combined'
@@ -50,6 +59,7 @@ export interface IQueryLink {
   query: IQuery
   target: TargetType
   type: 'query'
+  replace?: boolean
 }
 
 export interface IActionLink {
@@ -79,6 +89,20 @@ export interface IToastLink {
   next: Link | null
 }
 
+// Asks a yes/no question and follows one of the links. Closing the dialog means "no".
+export interface IQuestionLink {
+  type: 'question'
+  question: IButtonConfirm
+  yes: Link | null
+  no: Link | null
+}
+
+// Shows data and choices; a chosen choice's link is followed, closing does nothing.
+export interface IPopupLink {
+  type: 'popup'
+  popup: IPopup<Link>
+}
+
 export type Link =
   | IHrefLink
   | IQueryLink
@@ -86,6 +110,8 @@ export type Link =
   | IQRCodeLink
   | IDocumentLink
   | IToastLink
+  | IQuestionLink
+  | IPopupLink
 
 export interface IAttrToLinkOpts extends IAttrToQueryOpts {
   defaultTarget?: TargetType
@@ -126,7 +152,14 @@ export const attrToQueryLink = (
     target = 'modal-auto'
   }
 
-  return { query, target, type: 'query' }
+  return {
+    query,
+    target,
+    type: 'query',
+    ...(target === 'root' && attrDict['replace'] === true
+      ? { replace: true }
+      : {}),
+  }
 }
 
 export const attrToActionLink = (
@@ -230,11 +263,33 @@ export const attrToToastLink = (
   const title =
     rawToUserString(linkedAttr['title']) ??
     opts?.defaultToastTitle ??
-    i18n.tc('error')
+    i18n.t('error')
   const variant = String(linkedAttr['variant'] ?? 'danger')
   const next = attrToLink(linkedAttr['next'], opts)
   const noAutoHide = Boolean(linkedAttr['noAutoHide'])
   return { type: 'toast', message, title, variant, noAutoHide, next }
+}
+
+export const attrToQuestionLink = (
+  linkedAttr: Record<string, unknown>,
+  opts?: IAttrToLinkOpts,
+): IQuestionLink | null => {
+  const rawQuestion = linkedAttr['question']
+  if (typeof rawQuestion !== 'object' || rawQuestion === null) return null
+  const question = attrToConfirm(rawQuestion)
+  if (question === undefined) return null
+  const yes = attrToLink(linkedAttr['yes'], opts)
+  const no = attrToLink(linkedAttr['no'], opts)
+  if (yes === null && no === null) return null
+  return { type: 'question', question, yes, no }
+}
+
+export const attrToPopupLink = (
+  linkedAttr: Record<string, unknown>,
+  opts?: IAttrToLinkOpts,
+): IPopupLink | null => {
+  const popup = attrToPopup(linkedAttr['popup'], (raw) => attrToLink(raw, opts))
+  return popup === null ? null : { type: 'popup', popup }
 }
 
 export const attrToLink = (
@@ -242,6 +297,7 @@ export const attrToLink = (
   opts?: IAttrToLinkOpts,
 ): Link | null => {
   if (typeof linkedAttr === 'string') {
+    if (!isSafeHref(linkedAttr)) return null
     return {
       type: 'href',
       href: linkedAttr,
@@ -261,6 +317,7 @@ export const attrToLink = (
 
   const href = linkedAttrObj['href']
   if (typeof href === 'string') {
+    if (!isSafeHref(href)) return null
     const target = isHrefTargetType(linkedAttrObj['target'])
       ? linkedAttrObj['target']
       : 'self'
@@ -289,6 +346,16 @@ export const attrToLink = (
   const toastLink = attrToToastLink(linkedAttrObj, opts)
   if (toastLink !== null) {
     return toastLink
+  }
+
+  const questionLink = attrToQuestionLink(linkedAttrObj, opts)
+  if (questionLink !== null) {
+    return questionLink
+  }
+
+  const popupLink = attrToPopupLink(linkedAttrObj, opts)
+  if (popupLink !== null) {
+    return popupLink
   }
 
   return null
@@ -375,17 +442,18 @@ export const linkHandler = (
     } else if (link.target === 'root') {
       /* eslint-disable @typescript-eslint/require-await */
       const goto = params?.goto
+      const replace = params?.replaceOnGoto ?? link.replace
       if (goto) {
         handler = async () => {
           await beforeGoto()
-          await goto({ query, replace: params?.replaceOnGoto })
+          await goto({ query, replace })
         }
       } else {
         handler = async () => {
           await beforeGoto()
           await app.$store.dispatch('query/push', {
             query,
-            replace: params?.replaceOnGoto,
+            replace,
           })
         }
       }
@@ -442,7 +510,7 @@ export const linkHandler = (
       const ret = await saveAndRunAction(app.$store, action, args)
       const retLink = attrToLink(ret.result, {
         defaultTarget: 'root',
-        defaultToastTitle: i18n.tc('exception_in_action'),
+        defaultToastTitle: i18n.t('exception_in_action'),
       })
       if (retLink !== null) {
         await linkHandler(retLink, params).handler()
@@ -451,14 +519,14 @@ export const linkHandler = (
   } else if (link.type === 'qrcode') {
     // eslint-disable-next-line @typescript-eslint/require-await
     handler = async () => {
-      app.$emit('open-qrcode-scanner', link)
+      eventBus.emit('open-qrcode-scanner', link)
     }
   } else if (link.type === 'document') {
     const { template, filename, args } = link
     handler = async () => {
       if (documentGeneratorUrl === undefined) {
-        app.$bvToast.toast(i18n.tc('no_generator'), {
-          title: i18n.tc('generation_start_title'),
+        toast(i18n.t('no_generator'), {
+          title: i18n.t('generation_start_title'),
           solid: true,
         })
       }
@@ -474,8 +542,8 @@ export const linkHandler = (
       ).toString()
 
       const id = randomId()
-      app.$bvToast.toast(i18n.tc('generation_start_description'), {
-        title: i18n.tc('generation_start_title'),
+      toast(i18n.t('generation_start_description'), {
+        title: i18n.t('generation_start_title'),
         noAutoHide: true,
         solid: true,
         id,
@@ -497,17 +565,21 @@ export const linkHandler = (
           a.setAttribute('download', filename)
           a.click()
         } else {
-          const body = await res.json()
-          app.$bvToast.toast(String(body.message), {
-            title: i18n.tc('generation_fail'),
+          const body = await parseResponseJson(res)
+          const message =
+            body && typeof body === 'object' && 'message' in body
+              ? String(body.message)
+              : res.statusText || 'Request failed'
+          toast(message, {
+            title: i18n.t('generation_fail'),
             variant: 'danger',
             solid: true,
             noAutoHide: true,
           })
         }
       } catch (e) {
-        app.$bvToast.toast(String(e), {
-          title: i18n.tc('generation_fail'),
+        toast(String(e), {
+          title: i18n.t('generation_fail'),
           variant: 'danger',
           solid: true,
           noAutoHide: true,
@@ -515,20 +587,61 @@ export const linkHandler = (
       } finally {
         // Don't know why it's needed there, but without it toast won't close.
         await waitTimeout(100)
-        app.$bvToast.hide(id)
+        hideToast(id)
       }
     }
   } else if (link.type === 'toast') {
     const { message, title, variant, noAutoHide } = link
     const nextHandler = link.next ? linkHandler(link.next, params) : null
     handler = async () => {
-      app.$bvToast.toast(app.$ustOrEmpty(message), {
+      toast(app.$ustOrEmpty(message), {
         title: app.$ustOrEmpty(title),
         variant,
         solid: true,
         noAutoHide,
       })
       await nextHandler?.handler()
+    }
+  } else if (link.type === 'question') {
+    const { question, yes, no } = link
+    handler = async () => {
+      const title =
+        app.$ustOrEmpty(question.title ?? '') || i18n.t('question_title')
+      const variantClass = (variant: IButtonConfirm['okVariant']) =>
+        variant?.type === 'existing' ? variant.className : undefined
+      const okVariant = variantClass(question.okVariant)
+      const cancelVariant = variantClass(question.cancelVariant)
+      const answer = await requestConfirmation(
+        app.$ustOrEmpty(question.message ?? '') || title,
+        {
+          title,
+          okTitle:
+            app.$ustOrEmpty(question.okTitle ?? '') || i18n.t('question_yes'),
+          cancelTitle:
+            app.$ustOrEmpty(question.cancelTitle ?? '') ||
+            i18n.t('question_no'),
+          ...(okVariant ? { okVariant } : {}),
+          ...(cancelVariant ? { cancelVariant } : {}),
+          centered: true,
+          frameClass: 'glass-confirm-modal',
+          shellClass: 'glass-confirm-dialog',
+          contentClass: 'glass-confirm-content',
+          bodyClass: 'glass-confirm-body',
+          footerClass: 'glass-confirm-footer',
+        },
+      )
+      const next = answer === true ? yes : no
+      if (next !== null) {
+        await linkHandler(next, params).handler()
+      }
+    }
+  } else if (link.type === 'popup') {
+    const { popup } = link
+    handler = async () => {
+      const chosen = await openPopup(popup)
+      if (chosen !== null) {
+        await linkHandler(chosen, params).handler()
+      }
     }
   } else {
     throw new Error('Impossible')

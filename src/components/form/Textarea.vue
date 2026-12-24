@@ -1,62 +1,75 @@
 <template>
-  <fragment>
-    <!-- eslint-disable vue/no-deprecated-v-on-native-modifier -->
+  <textarea-autosize
+    v-if="isCellEdit"
+    ref="controlTextarea"
+    :value="value"
+    :readonly="disabled"
+    rows="1"
+    :max-height="maxHeight"
+    :class="[
+      'textarea_field',
+      {
+        textarea_field__disabled: disabled,
+        'textarea-field_cell-edit': isCellEdit,
+        textarea_field__desktop: !$isMobile,
+      },
+    ]"
+    @keydown.enter.prevent
+    @keydown.escape.prevent="$emit('blur', $event)"
+    @input="updateInput"
+    @focus="$emit('focus', $event)"
+    @blur="$emit('blur', $event)"
+  />
+  <div
+    v-else
+    :class="[
+      'textarea-container',
+      {
+        required: required && isEmpty,
+        'custom-height': height !== null,
+      },
+    ]"
+  >
     <textarea-autosize
-      v-if="isCellEdit"
-      ref="controlTextarea"
+      v-if="inlineEditor && !height"
+      :id="inputName"
+      ref="control"
+      class="textarea-field ui-input ui-input--sm"
       :value="value"
-      :readonly="disabled"
-      rows="1"
-      :max-height="maxHeight"
-      :class="[
-        'textarea_field',
-        {
-          textarea_field__disabled: disabled,
-          'textarea-field_cell-edit': isCellEdit,
-          textarea_field__desktop: !$isMobile,
-        },
-      ]"
-      @keydown.enter.prevent
-      @keydown.escape.native.prevent="$emit('blur', $event)"
-      @input="updateInput"
-      @focus.native="$emit('focus', $event)"
-      @blur.native="$emit('blur', $event)"
+      :required="required"
+      :disabled="disabled"
+      :rows="1"
+      :max-height="inlineMaxHeight"
+      @focus="onFocus"
+      @blur="$emit('blur')"
+      @input="$emit('update:value', $event)"
     />
-    <div
+    <UiTextarea
       v-else
-      :class="[
-        'textarea-container',
-        {
-          required: required && isEmpty,
-          'custom-height': height !== null,
-        },
-      ]"
-    >
-      <b-form-textarea
-        :id="inputName"
-        ref="control"
-        class="textarea-field"
-        size="sm"
-        :style="style"
-        :value="value"
-        :required="required"
-        :disabled="disabled"
-        :rows="textareaRows"
-        @focus="onFocus"
-        @blur="$emit('blur')"
-        @input="$emit('update:value', $event)"
-      />
-    </div>
-  </fragment>
+      :id="inputName"
+      ref="control"
+      class="textarea-field"
+      size="sm"
+      :style="style"
+      :value="value"
+      :required="required"
+      :disabled="disabled"
+      :rows="textareaRows"
+      @focus="onFocus"
+      @blur="$emit('blur')"
+      @input="$emit('update:value', $event)"
+    />
+  </div>
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop, Watch } from 'vue-property-decorator'
+import { nextTick } from 'vue'
+import { toNative, Vue, Component, Prop, Watch } from 'vue-facing-decorator'
 
 import { valueIsNull } from '@/values'
 
-@Component
-export default class Textarea extends Vue {
+@Component({ emits: ['blur', 'focus', 'update:value'] })
+export class Textarea extends Vue {
   @Prop({ type: String }) value!: string
   @Prop({ type: Boolean }) required!: boolean
   @Prop({ type: Number }) height!: number
@@ -66,10 +79,12 @@ export default class Textarea extends Vue {
   // FIXME: remove this and style parent nodes instead.
   // Perhaps we need "autosize" prop instead?
   @Prop({ type: Boolean, default: false }) isCellEdit!: boolean
+  @Prop({ type: Boolean, default: false }) inlineEditor!: boolean
 
   /* Used only for editing in tables, we need it to make content scrollable when it's can't fit to screen.
    * CSS-only solution doesn't work in Safari */
-  private maxHeight = 0
+  maxHeight = 0
+  inlineMaxHeight = 0
 
   private updateMaxHeight() {
     const viewportRect = document
@@ -79,16 +94,26 @@ export default class Textarea extends Vue {
   }
 
   private mounted() {
-    void Vue.nextTick().then(() => this.updateAutofocus())
+    void nextTick().then(() => this.updateAutofocus())
 
     this.updateMaxHeight()
+    const control = (this.$refs.control as InstanceType<typeof Vue> | undefined)
+      ?.$el
+    if (
+      control instanceof HTMLTextAreaElement &&
+      this.inlineEditor &&
+      !this.height
+    ) {
+      const { lineHeight } = getComputedStyle(control)
+      this.inlineMaxHeight = Math.ceil(parseFloat(lineHeight) * 10) || 240
+    }
 
     /* eslint-disable @typescript-eslint/unbound-method */
     window.addEventListener('resize', this.updateMaxHeight)
     /* eslint-enable @typescript-eslint/unbound-method */
   }
 
-  private beforeDestroy() {
+  private beforeUnmount() {
     /* eslint-disable @typescript-eslint/unbound-method */
     window.removeEventListener('resize', this.updateMaxHeight)
     /* eslint-enable @typescript-eslint/unbound-method */
@@ -98,14 +123,17 @@ export default class Textarea extends Vue {
     if (this.autofocus) {
       if (this.isCellEdit) {
         const controlTextareaElement = (
-          this.$refs.controlTextarea as Vue | undefined
+          this.$refs.controlTextarea as InstanceType<typeof Vue> | undefined
         )?.$el as HTMLInputElement | undefined
         if (!controlTextareaElement) return
-        controlTextareaElement.focus()
+        controlTextareaElement.focus({ preventScroll: this.inlineEditor })
         this.setCursorPositionEnd(controlTextareaElement)
       } else {
-        const control = this.$refs.control as HTMLInputElement | undefined
-        control?.focus()
+        const control = this.$refs.control as
+          | InstanceType<typeof Vue>
+          | undefined
+        const element = control?.$el as HTMLTextAreaElement | undefined
+        element?.focus({ preventScroll: this.inlineEditor })
       }
     }
   }
@@ -115,25 +143,25 @@ export default class Textarea extends Vue {
     this.updateAutofocus()
   }
 
-  private get isEmpty(): boolean {
+  get isEmpty(): boolean {
     return valueIsNull(this.value)
   }
 
-  private get inputName(): string {
+  get inputName(): string {
     return `${this.uid}-input`
   }
 
-  private updateInput(value: string) {
+  updateInput(value: string) {
     this.$emit('update:value', value)
   }
 
-  private get textareaRows(): number | null {
+  get textareaRows(): number | null {
     if (this.height) return null
 
-    return this.rows
+    return this.inlineEditor ? 1 : this.rows
   }
 
-  private get style() {
+  get style() {
     if (!this.height) return null
 
     return {
@@ -141,7 +169,7 @@ export default class Textarea extends Vue {
     }
   }
 
-  private onFocus(evt: HTMLInputElement) {
+  onFocus(evt: HTMLInputElement) {
     this.setCursorPositionEnd(evt)
     this.$emit('focus', evt)
   }
@@ -152,6 +180,8 @@ export default class Textarea extends Vue {
     }
   }
 }
+
+export default toNative(Textarea)
 </script>
 
 <style lang="scss" scoped>
@@ -165,7 +195,7 @@ export default class Textarea extends Vue {
 }
 
 .textarea-container {
-  &.custom-height > textarea.form-control {
+  &.custom-height > textarea.ui-input {
     max-height: 100%;
   }
 

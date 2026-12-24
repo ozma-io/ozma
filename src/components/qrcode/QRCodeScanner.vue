@@ -8,7 +8,8 @@
         "no_record_found":"No record found with this id",
         "unknown_code": "Unknown code",
         "error": "Error",
-        "entity_not_initialized": "Entity not initialized"
+        "entity_not_initialized": "Entity not initialized",
+        "camera_unavailable": "Could not start the camera. Check camera access."
     },
     "ru": {
         "scan_result": "Результат сканирования",
@@ -18,7 +19,8 @@
         "no_record_found":"Не найдена запись с данным id",
         "unknown_code": "Неизвестный код",
         "error": "Ошибка",
-        "entity_not_initialized": "Сущность не задана"
+        "entity_not_initialized": "Сущность не задана",
+        "camera_unavailable": "Не удалось запустить камеру. Проверьте разрешение на доступ."
     },
     "es": {
         "scan_result": "El resultado del escaneo",
@@ -28,19 +30,24 @@
         "no_record_found": "No se encontró ningún registro con este ID",
         "unknown_code": "El código desconocido",
         "error": "El error",
-        "entity_not_initialized": "La entidad no está inicializada"
+        "entity_not_initialized": "La entidad no está inicializada",
+        "camera_unavailable": "No se pudo iniciar la cámara. Compruebe el permiso de acceso."
     }
   }
 </i18n>
 <template>
   <span>
     <BarCode v-if="textInput" @scanned="onDecode" />
-    <StreamBarcodeReader v-else @decode="onDecode" />
+    <CameraBarcodeReader
+      v-else
+      @decode="onDecode"
+      @error="makeToast($t('camera_unavailable'))"
+    />
 
     <div v-if="result.length > 0" class="decode-result">
-      <b-button block variant="success" @click="sendList">
+      <UiButton block variant="success" @click="sendList">
         {{ $t('paste_data') }}
-      </b-button>
+      </UiButton>
       <strong>{{ $t('scan_result') }}:</strong>
       <ol reversed>
         <li v-for="(value, i) in result.slice().reverse()" :key="i">
@@ -52,41 +59,39 @@
 </template>
 
 <script lang="ts">
-import { Component, Prop } from 'vue-property-decorator'
-import { mixins } from 'vue-class-component'
-import { namespace } from 'vuex-class'
+import { defineAsyncComponent } from 'vue'
+import { toNative, Component, Prop } from 'vue-facing-decorator'
 import type { IEntity, IEntityRef } from '@ozma-io/ozmadb-js/client'
 
+import { toast } from '@/components/ui/overlays/services'
+import { namespace } from '@/state/decorators'
 import type { Link } from '@/links'
 import { linkHandler } from '@/links'
 import { inheritedFromEntity } from '@/values'
-import { IQuery, QueryKey } from '@/state/query'
 import BaseEntriesView from '@/components/BaseEntriesView'
-import { IQRCode, parseQRCode } from '@/components/qrcode/QRCode.vue'
-import { EntriesRef } from '@/state/entries'
+import { type IQRCode, parseQRCode } from '@/components/qrcode/QRCode.vue'
+import type { EntriesRef } from '@/state/entries'
 
-const beepSrc = require('@/resources/beep.mp3') as string
+import beepSrc from '@/resources/beep.mp3'
 
 export interface IQRResultContent extends IQRCode {
   value: string
 }
 
-const query = namespace('query')
 const entities = namespace('entities')
 
 @Component({
   components: {
-    StreamBarcodeReader: async () =>
-      (await import('vue-barcode-reader')).StreamBarcodeReader,
-    BarCode: () => import('@/components/barcode/BarCode.vue'),
+    CameraBarcodeReader: defineAsyncComponent(
+      () => import('./CameraBarcodeReader.vue'),
+    ),
+    BarCode: defineAsyncComponent(
+      () => import('@/components/barcode/BarCode.vue'),
+    ),
   },
+  emits: ['select', 'before-handler'],
 })
-export default class QRCodeScanner extends mixins(BaseEntriesView) {
-  @query.Action('push') push!: (_: {
-    key?: QueryKey
-    query: IQuery
-    replace?: boolean
-  }) => Promise<void>
+export class QRCodeScanner extends BaseEntriesView {
   @entities.Action('getEntity') getEntity!: (
     ref: IEntityRef,
   ) => Promise<IEntity>
@@ -99,26 +104,23 @@ export default class QRCodeScanner extends mixins(BaseEntriesView) {
   @Prop({ type: Object }) referenceEntity!: IEntityRef | undefined
 
   private audio = new Audio(beepSrc)
-  private result: Array<IQRResultContent> = []
+  result: Array<IQRResultContent> = []
 
-  currentContent = ''
-  timer = false
-  timerDuration = 3000
+  private currentContent = ''
+  private scannedAt = 0
 
   private clear() {
     this.result = []
-    this.timer = false
+    this.scannedAt = 0
     this.currentContent = ''
   }
 
-  private async onDecode(content: string) {
+  async onDecode(content: string) {
     if (this.isScanned(content)) return
 
-    try {
-      void this.audio.play()
-    } catch (err) {
-      console.error(err)
-    }
+    void this.audio.play().catch(() => {
+      // Browser autoplay restrictions must not prevent processing a scan.
+    })
 
     if (this.raw) {
       this.$emit('select', content)
@@ -184,15 +186,15 @@ export default class QRCodeScanner extends mixins(BaseEntriesView) {
     }
 
     if (this.multiScan) {
-      const rusultContent = { ...currentContent, value: entry }
-      this.result.push(rusultContent)
+      const resultContent = { ...currentContent, value: entry }
+      this.result.push(resultContent)
     } else {
       this.$emit('select', currentContent)
       this.clear()
     }
   }
 
-  private sendList() {
+  sendList() {
     this.$emit('select', this.result)
     this.clear()
   }
@@ -233,7 +235,7 @@ export default class QRCodeScanner extends mixins(BaseEntriesView) {
       link.args.id = currentContent.id
     }
 
-    const { handler, href } = linkHandler(link)
+    const { handler } = linkHandler(link)
     if (handler) {
       this.$emit('before-handler')
       void handler()
@@ -242,35 +244,27 @@ export default class QRCodeScanner extends mixins(BaseEntriesView) {
     this.clear()
   }
 
-  private async startTimer() {
-    await this.timeout(this.timerDuration)
-    this.timer = false
-  }
-
-  private timeout(ms: number) {
-    return new Promise((resolve) => {
-      window.setTimeout(resolve, ms)
-    })
-  }
-
   private isScanned(content: string) {
-    if (this.currentContent === content && this.timer) {
+    const now = performance.now()
+    if (this.currentContent === content && now - this.scannedAt < 3000) {
       return true
     }
+
     this.currentContent = content
-    this.timer = true
-    void this.startTimer()
+    this.scannedAt = now
     return false
   }
 
-  private makeToast(message: string) {
-    this.$bvToast.toast(message, {
+  makeToast(message: string) {
+    toast(message, {
       title: this.$t('error').toString(),
       variant: 'danger',
       solid: true,
     })
   }
 }
+
+export default toNative(QRCodeScanner)
 </script>
 
 <style scoped>

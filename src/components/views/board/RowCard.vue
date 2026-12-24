@@ -8,17 +8,17 @@
     :disabled="dragged"
     @goto="$emit('goto', $event)"
   >
-    <b-row
+    <UiRow
       v-for="(row, rowIndex) in card.rows"
       :key="rowIndex"
-      class="card-row no-gutters"
+      class="card-row layout-row--flush"
     >
-      <b-col
+      <UiCol
         v-for="(col, colIndex) in row"
         :key="colIndex"
         :cols="col.size"
-        :class="['card-col', col.cellVariantClass]"
-        :styles="col.cellVariantStyles"
+        :class="['card-col', col.type !== 'image' && col.cellVariantClass]"
+        :style="col.type !== 'image' ? col.cellVariantStyles : undefined"
       >
         <div
           v-if="col.type === 'image'"
@@ -27,13 +27,14 @@
         />
         <span v-else class="card-text">
           <!-- TODO: Remove `getIconType` method call from template -->
-          <span
-            v-if="col.icon && col.textHtml"
-            :class="[
-              'card-icon',
-              { 'material-icons md-18': getIconType(col.icon) === 'material' },
-            ]"
-          >
+          <AppIcon
+            v-if="
+              col.icon && col.textHtml && getIconType(col.icon) === 'material'
+            "
+            class="card-icon md-18"
+            :name="col.icon"
+          />
+          <span v-else-if="col.icon && col.textHtml" class="card-icon">
             {{ col.icon }}
           </span>
           <!-- eslint-disable vue/no-v-html -->
@@ -44,13 +45,13 @@
           />
           <!-- eslint-enable vue/no-v-html -->
         </span>
-      </b-col>
-    </b-row>
+      </UiCol>
+    </UiRow>
   </OzmaLink>
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
+import { toNative, Component, Vue, Prop } from 'vue-facing-decorator'
 
 import { Link } from '@/links'
 import { RowRef } from '@/user_views/combined'
@@ -90,22 +91,24 @@ export interface IRowCard {
   rows: CardRow[]
 }
 
-@Component
-export default class RowCard extends Vue {
+@Component({ emits: ['goto'] })
+export class RowCard extends Vue {
   @Prop({ type: Object, required: true }) card!: IRowCard
   @Prop({ type: Boolean, default: false }) dragged!: boolean
 
-  private getIconType(icon: string) {
+  getIconType(icon: string) {
     return getIconType(icon)
   }
 
   // We need to prevent clicks if row has links, otherwise click on link opens a card also.
-  private handleClick(event: MouseEvent, stopPropagation: boolean) {
+  handleClick(event: MouseEvent, stopPropagation: boolean) {
     if (stopPropagation) {
       event.stopPropagation()
     }
   }
 }
+
+export default toNative(RowCard)
 </script>
 
 <style lang="scss" scoped>

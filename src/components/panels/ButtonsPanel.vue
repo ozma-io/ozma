@@ -1,19 +1,20 @@
 <template>
   <div class="buttons-panel">
     <!-- TODO: Make better keys for buttons -->
-    <template v-for="(button, i) in buttons">
+    <template
+      v-for="(button, i) in buttons"
+      :key="`${button.icon}-${button.caption}-${button.tooltip}-${i}`"
+    >
       <ButtonGroup
         v-if="button.type === 'button-group' && button.buttons.length > 0"
-        :key="button.icon + button.caption + button.tooltip + i"
         class="button-element"
         :button="button"
         @goto="$emit('goto', $event)"
       />
       <ButtonItem
         v-else
-        :key="button.icon + button.caption + button.tooltip + i"
         :class="[
-          'button-element text-decoration-none',
+          'button-element oz:no-underline!',
           {
             'flex-grow': button.caption,
           },
@@ -26,21 +27,24 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
+import { toNative, Component, Vue, Prop } from 'vue-facing-decorator'
 
 import type { Button } from '@/components/buttons/buttons'
 import ButtonItem from '@/components/buttons/ButtonItem.vue'
 import ButtonGroup from '@/components/buttons/ButtonGroup.vue'
 
 @Component({
+  emits: ['goto'],
   components: {
     ButtonItem,
     ButtonGroup,
   },
 })
-export default class ButtonsPanel extends Vue {
+export class ButtonsPanel extends Vue {
   @Prop({ type: Array, required: true }) buttons!: Button[]
 }
+
+export default toNative(ButtonsPanel)
 </script>
 
 <style lang="scss" scoped>

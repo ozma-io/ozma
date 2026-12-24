@@ -12,127 +12,198 @@
   }
 </i18n>
 <template>
-  <div>
-    <viewer v-if="readOnly" :initial-value="content" :height="`${height}px`" />
-    <editor
-      v-else
-      :key="key"
-      ref="editor"
-      :initial-value="content"
-      :initial-edit-type="editType"
-      :options="editorOptions"
-      :height="`${height}px`"
-      preview-style="tab"
-      @change="onChange"
-      @focus="onFocus"
-      @blur="onBlur"
-    />
-  </div>
+  <div ref="editorContainer" :class="{ 'markdown-editor--inline': inline }" />
 </template>
 
 <script lang="ts">
-import { Component, Prop, Vue, Watch } from 'vue-property-decorator'
+import { defineComponent, markRaw, type PropType } from 'vue'
+import Editor, { type Viewer } from '@toast-ui/editor'
 
 import '@toast-ui/editor/dist/toastui-editor.css'
 import '@toast-ui/editor/dist/toastui-editor-viewer.css'
-
-import { Editor, Viewer } from '@toast-ui/vue-editor'
 import '@toast-ui/editor/dist/i18n/ru-ru'
 
-type EditorType = Vue & { invoke: (name: string, ...args: any) => any }
+import { eventBus } from '@/eventBus'
 
 export type MarkdownEditType = 'markdown' | 'wysiwyg'
 
-@Component({ components: { Editor, Viewer } })
-export default class MarkdownEditor extends Vue {
-  @Prop({ type: String }) content!: string
-  @Prop({ type: Number }) height!: number
-  @Prop({ type: String, default: 'markdown' }) editType!: MarkdownEditType
-  @Prop({ default: false }) readOnly!: boolean
-  // TODO: implement.
-  @Prop({ type: Boolean, default: false }) autofocus!: boolean
-
-  private suppressOnChange = false
-  private key = 0
-
-  get editorOptions() {
+export default defineComponent({
+  props: {
+    content: { type: String, default: '' },
+    height: Number,
+    editType: {
+      type: String as PropType<MarkdownEditType>,
+      default: 'markdown',
+    },
+    readOnly: Boolean,
+    inline: Boolean,
+    autofocus: Boolean,
+  },
+  emits: ['update:content', 'focus', 'blur'],
+  data() {
     return {
-      minHeight: '205px',
-      useCommandShortcut: true,
-      useDefaultHTMLSanitizer: true,
-      usageStatistics: false,
-      hideModeSwitch: false,
-      language: this.$root.$i18n.locale,
-      placeholder: this.$t('input_placeholder'),
-      autofocus: this.autofocus,
+      editor: null as Editor | Viewer | null,
+      suppressOnChange: false,
     }
-  }
+  },
+  computed: {
+    editorHeight(): string {
+      return this.inline || this.height == null ? 'auto' : `${this.height}px`
+    },
+  },
+  watch: {
+    editType() {
+      this.mountEditor()
+    },
+    readOnly() {
+      this.mountEditor()
+    },
+    inline() {
+      this.mountEditor()
+    },
+    editorHeight(height: string) {
+      if (this.editor instanceof Editor) this.editor.setHeight(height)
+    },
+    content(content: string) {
+      const editor = this.editor
+      if (editor instanceof Editor) {
+        if (editor.getMarkdown().trim() === content) return
 
-  private onFocus(evt: Event) {
-    this.$root.$emit('form-input-focused') // FIXME: figure it out why we need it
-    this.$emit('focus', evt)
-  }
+        this.suppressOnChange = true
+        try {
+          editor.setMarkdown(content, false)
+        } finally {
+          this.suppressOnChange = false
+        }
+      } else {
+        editor?.setMarkdown(content)
+      }
+    },
+  },
+  mounted() {
+    this.mountEditor()
+  },
+  beforeUnmount() {
+    this.editor?.destroy()
+  },
+  methods: {
+    mountEditor() {
+      const el = this.$refs.editorContainer as HTMLElement
+      this.editor?.destroy()
+      this.editor = null
+      el.replaceChildren()
 
-  private onBlur(evt: Event) {
-    this.$emit('blur', evt)
-  }
+      if (this.readOnly) {
+        this.editor = markRaw(
+          Editor.factory({
+            el,
+            viewer: true,
+            initialValue: this.content,
+            usageStatistics: false,
+          }),
+        )
+        return
+      }
 
-  private onChange() {
-    if (this.suppressOnChange) return
-
-    const editor = this.$refs.editor as EditorType
-    const newValue = (editor.invoke('getMarkdown') as string).trim()
-    this.$emit('update:content', newValue)
-  }
-
-  @Watch('editType')
-  private reloadComponent() {
-    this.key++
-  }
-
-  @Watch('content')
-  private updateContent(content: string) {
-    const editor = this.$refs.editor as EditorType | undefined
-    if (!editor) return
-
-    const oldContent = (editor.invoke('getMarkdown') as string).trim()
-    if (oldContent === content) return
-
-    this.suppressOnChange = true
-    editor.invoke('setMarkdown', content, false)
-    this.suppressOnChange = false
-  }
-}
+      this.editor = markRaw(
+        new Editor({
+          el,
+          height: this.editorHeight,
+          minHeight: this.inline ? '80px' : '205px',
+          hideModeSwitch: this.inline,
+          useCommandShortcut: true,
+          usageStatistics: false,
+          initialValue: this.content,
+          initialEditType: this.editType,
+          previewStyle: 'tab',
+          language: this.$i18n.locale,
+          placeholder: this.$t('input_placeholder'),
+          autofocus: !this.inline && this.autofocus,
+          events: {
+            change: () => {
+              const editor = this.editor
+              if (editor instanceof Editor && !this.suppressOnChange) {
+                this.$emit('update:content', editor.getMarkdown().trim())
+              }
+            },
+            focus: (type) => {
+              eventBus.emit('form-input-focused')
+              this.$emit('focus', type)
+            },
+            blur: (type) => this.$emit('blur', type),
+          },
+        }),
+      )
+      if (this.inline && this.autofocus) {
+        const container = this.editType === 'wysiwyg' ? 'ww' : 'md'
+        el
+          .querySelector<HTMLElement>(
+            `.toastui-editor-${container}-container [contenteditable="true"]`,
+          )
+          ?.focus({ preventScroll: true })
+      }
+    },
+  },
+})
 </script>
 
 <style lang="scss" scoped>
-::v-deep {
-  .toastui-editor-defaultUI {
-    border-color: var(--cell-borderColor);
-    border-radius: 0.5rem;
-    overflow: hidden;
+.markdown-editor--inline :deep(.toastui-editor-toolbar) {
+  display: none;
+}
+
+// Inline editing must grow with its content instead of clipping it.
+.markdown-editor--inline {
+  :deep(.toastui-editor-defaultUI),
+  :deep(.toastui-editor-main),
+  :deep(.toastui-editor-main-container),
+  :deep(.toastui-editor-ww-container),
+  :deep(.toastui-editor-ww-container > .toastui-editor) {
+    height: auto;
   }
 
-  .toastui-editor-mode-switch {
-    border-color: var(--cell-borderColor);
-    .tab-item {
-      border: 1px solid var(--cell-borderColor);
-      &.active {
-        border-top: 1px solid #fff;
-      }
+  :deep(.toastui-editor-main-container) {
+    position: relative;
+  }
+
+  :deep(.toastui-editor-ww-container .toastui-editor-contents) {
+    padding: 6px 8px;
+    height: auto;
+    min-height: 80px;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+
+  :deep(.toastui-editor-ww-container .ProseMirror > :first-child) {
+    margin-top: 0;
+  }
+}
+
+:deep(.toastui-editor-defaultUI) {
+  border-color: var(--cell-borderColor);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+:deep(.toastui-editor-mode-switch) {
+  border-color: var(--cell-borderColor);
+  .tab-item {
+    border: 1px solid var(--cell-borderColor);
+    &.active {
+      border-top: 1px solid #fff;
     }
   }
+}
 
-  .te-mode-switch-section {
-    height: 25px;
-  }
+:deep(.te-mode-switch-section) {
+  height: 25px;
+}
 
-  .te-preview {
-    background-color: var(--default-backgroundDarker1Color);
-  }
+:deep(.te-preview) {
+  background-color: var(--default-backgroundDarker1Color);
+}
 
-  .toastui-editor-contents {
-    font-size: 1rem;
-  }
+:deep(.toastui-editor-contents) {
+  font-size: 1rem;
 }
 </style>
