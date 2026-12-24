@@ -22,7 +22,7 @@ import {
   selfIdArgs,
   refIdArgs,
 } from '@/state/query'
-import { randomId, waitTimeout, parseResponseJson } from '@/utils'
+import { isSafeHref, randomId, waitTimeout, parseResponseJson } from '@/utils'
 import { saveAndRunAction } from '@/state/actions'
 import { router, i18n } from '@/modules'
 import { IValueInfo } from '@/user_views/combined'
@@ -297,6 +297,7 @@ export const attrToLink = (
   opts?: IAttrToLinkOpts,
 ): Link | null => {
   if (typeof linkedAttr === 'string') {
+    if (!isSafeHref(linkedAttr)) return null
     return {
       type: 'href',
       href: linkedAttr,
@@ -316,6 +317,7 @@ export const attrToLink = (
 
   const href = linkedAttrObj['href']
   if (typeof href === 'string') {
+    if (!isSafeHref(href)) return null
     const target = isHrefTargetType(linkedAttrObj['target'])
       ? linkedAttrObj['target']
       : 'self'

@@ -8,6 +8,7 @@ import {
 import {
   getNumberFormatter,
   isValidNumberFormat,
+  escapeHtml,
   replaceHtmlLinksWithInfo,
 } from '@/utils'
 import {
@@ -113,6 +114,9 @@ export const formatValueToHtmlWithInfo = (
       replaceHtmlLinksWithInfo(valueHtml)
     valueHtml = result
     hasLinks = resultHasLinks
+  } else {
+    // Arrays and JSON may contain markup too.
+    valueHtml = escapeHtml(valueHtml)
   }
   return { result: valueHtml, hasLinks }
 }
