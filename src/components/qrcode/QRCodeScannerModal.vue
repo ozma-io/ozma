@@ -12,7 +12,7 @@
   }
 </i18n>
 <template>
-  <b-modal ref="modal" hide-footer :title="$t('qrcode_scanner')">
+  <UiDialog ref="modal" hide-footer :title="$t('qrcode_scanner')">
     <QRCodeScanner
       :multi-scan="multiScan"
       :text-input="textInput"
@@ -23,24 +23,31 @@
       @select="onSelect"
       @before-handler="onBeforeHandler"
     />
-  </b-modal>
+  </UiDialog>
 </template>
 
 <script lang="ts">
-import { Component, Prop, Vue } from 'vue-property-decorator'
+import { defineAsyncComponent } from 'vue'
+import { toNative, Component, Prop, Vue } from 'vue-facing-decorator'
 import type { IEntityRef } from '@ozma-io/ozmadb-js/client'
 
 import type { Link } from '@/links'
-import { IQRCode } from '@/components/qrcode/QRCode.vue'
-import { EntriesRef } from '@/state/entries'
-import { IQuery } from '@/state/query'
+import type { IQRCode } from './QRCode.vue'
+import type { IQRResultContent } from './QRCodeScanner.vue'
+import type { EntriesRef } from '@/state/entries'
+
+interface ScannerDialog {
+  show(): void
+  hide(): void
+}
 
 @Component({
   components: {
-    QRCodeScanner: () => import('@/components/qrcode/QRCodeScanner.vue'),
+    QRCodeScanner: defineAsyncComponent(() => import('./QRCodeScanner.vue')),
   },
+  emits: ['select', 'before-handler'],
 })
-export default class QRCodeScannerModal extends Vue {
+export class QRCodeScannerModal extends Vue {
   @Prop({ type: Boolean, default: false }) multiScan!: boolean
   @Prop({ type: Boolean, default: false }) textInput!: boolean
   @Prop({ type: Boolean, default: false }) raw!: boolean
@@ -49,17 +56,19 @@ export default class QRCodeScannerModal extends Vue {
   @Prop({ type: Object }) referenceEntity!: IEntityRef | undefined
 
   scan() {
-    ;(this.$refs.modal as any).show()
+    ;(this.$refs.modal as ScannerDialog).show()
   }
 
-  private onSelect(result: IQRCode) {
-    ;(this.$refs.modal as any).hide()
+  onSelect(result: IQRCode | IQRResultContent[] | string) {
+    ;(this.$refs.modal as ScannerDialog).hide()
     this.$emit('select', result)
   }
 
-  private onBeforeHandler(result: IQuery) {
-    ;(this.$refs.modal as any).hide()
-    this.$emit('before-handler', result)
+  onBeforeHandler() {
+    ;(this.$refs.modal as ScannerDialog).hide()
+    this.$emit('before-handler')
   }
 }
+
+export default toNative(QRCodeScannerModal)
 </script>

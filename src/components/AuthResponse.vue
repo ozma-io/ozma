@@ -14,11 +14,11 @@
 
 <template>
   <div
-    class="loading-container h-100 p-3 d-flex flex-column justify-content-center align-items-center"
+    class="loading-container oz:h-full! oz:p-4! oz:flex! oz:flex-col! oz:justify-center! oz:items-center!"
     style="background-color: rgb(0 0 0 / 5%); cursor: wait"
   >
     <div
-      class="spinner-border"
+      class="ui-spinner"
       style="
         width: 3em;
         height: 3em;
@@ -33,10 +33,12 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue } from 'vue-property-decorator'
+import { toNative, Component, Vue } from 'vue-facing-decorator'
 
 @Component
-export default class AuthResponse extends Vue {}
+export class AuthResponse extends Vue {}
+
+export default toNative(AuthResponse)
 </script>
 
 <style lang="scss" scoped>

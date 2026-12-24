@@ -1,7 +1,7 @@
-import { Component, Vue, Watch } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
-
+import { Component, Vue, Watch } from 'vue-facing-decorator'
 import { RowId } from '@ozma-io/ozmadb-js/client'
+import { namespace } from '@/state/decorators'
+
 import { ReferenceName, deepClone, deepEquals, waitTimeout } from '@/utils'
 import {
   CurrentEntries,
@@ -75,7 +75,7 @@ export default class BaseEntriesView extends Vue {
     return null
   }
 
-  protected destroyed() {
+  protected unmounted() {
     this.freeEntries()
   }
 
@@ -86,11 +86,16 @@ export default class BaseEntriesView extends Vue {
         this.currentEntries = null
       } else if (this.newEntries === null) {
         void this.getRequestedEntries()
+        this.onEntriesReset()
       } else if (!(this.newEntries instanceof Promise)) {
         this.currentEntries = this.newEntries
       }
     }
   }
+
+  // The store dropped our entries (e.g. `entries/clear` on a global reload),
+  // so anything fetched by ids has to be requested again.
+  protected onEntriesReset() {}
 
   private getRequestedEntries() {
     return this.getEntries({

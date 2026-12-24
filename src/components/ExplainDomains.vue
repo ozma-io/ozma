@@ -41,49 +41,49 @@
     <p>
       <label>
         {{ $t('schema_name') }}:
-        <input v-model="schema" :placeholder="$tc('schema_name')" />
+        <input v-model="schema" :placeholder="$t('schema_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('entity_name') }}:
-        <input v-model="entity" :placeholder="$tc('entity_name')" />
+        <input v-model="entity" :placeholder="$t('entity_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('field_name') }}:
-        <input v-model="field" :placeholder="$tc('field_name')" />
+        <input v-model="field" :placeholder="$t('field_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('user_name') }}:
-        <input v-model="userName" :placeholder="$tc('user_name')" />
+        <input v-model="userName" :placeholder="$t('user_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('role_schema') }}:
-        <input v-model="roleSchema" :placeholder="$tc('role_schema')" />
+        <input v-model="roleSchema" :placeholder="$t('role_schema')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('role_name') }}:
-        <input v-model="roleName" :placeholder="$tc('role_name')" />
+        <input v-model="roleName" :placeholder="$t('role_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('row_id') }}:
-        <input v-model="rowId" :placeholder="$tc('row_id')" />
+        <input v-model="rowId" :placeholder="$t('row_id')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('limit') }}:
-        <input v-model="limit" :placeholder="$tc('limit')" />
+        <input v-model="limit" :placeholder="$t('limit')" />
       </label>
     </p>
     <p>
@@ -121,8 +121,7 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue } from 'vue-property-decorator'
-import { Action } from 'vuex-class'
+import { toNative, Component, Vue } from 'vue-facing-decorator'
 import {
   IEntityRef,
   IEntriesExplainOpts,
@@ -130,11 +129,12 @@ import {
   IFieldRef,
   IExplainedQuery,
 } from '@ozma-io/ozmadb-js/client'
+import { Action } from '@/state/decorators'
 
 import type { ICallApi } from '@/state/auth'
 
 @Component
-export default class ExplainDomains extends Vue {
+export class ExplainDomains extends Vue {
   @Action('callApi') callApi!: ICallApi
 
   schema = ''
@@ -203,6 +203,8 @@ export default class ExplainDomains extends Vue {
     }
   }
 }
+
+export default toNative(ExplainDomains)
 </script>
 
 <style scoped>

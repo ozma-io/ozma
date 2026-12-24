@@ -1,5 +1,5 @@
 <template>
-  <b-overlay
+  <UiOverlay
     ref="overlayRef"
     class="userview-overlay"
     :show="show"
@@ -15,28 +15,32 @@
       <slot name="overlay" />
     </template>
     <slot />
-  </b-overlay>
+  </UiOverlay>
 </template>
 
 <script lang="ts">
-import { Component, Prop, Vue } from 'vue-property-decorator'
+import { toNative, Component, Prop, Vue } from 'vue-facing-decorator'
 
 @Component
-export default class OzmaOverlay extends Vue {
+export class OzmaOverlay extends Vue {
   @Prop({ type: Boolean, required: true }) show!: boolean
 
   private onOverlayScroll() {
-    const overlayElement = (this.$refs.overlayRef as Vue)?.$el
+    const overlayElement = (this.$refs.overlayRef as InstanceType<typeof Vue>)
+      ?.$el
     const left = overlayElement?.scrollLeft ?? 0
     const top = overlayElement?.scrollTop ?? 0
     // `z-index: 30` to work well with popups from ArgumentEditor.
-    ;(overlayElement.querySelector('.b-overlay') as HTMLElement).style.cssText =
+    ;(
+      overlayElement.querySelector('.ui-overlay') as HTMLElement
+    ).style.cssText =
       `width: 100%; height: 100%; left: ${left}px; top: ${top}px; z-index: 30;`
   }
 
-  private handleArgumentOverlayShown() {
+  handleArgumentOverlayShown() {
     /* eslint-disable @typescript-eslint/unbound-method */
-    const overlayElement = (this.$refs.overlayRef as Vue)?.$el
+    const overlayElement = (this.$refs.overlayRef as InstanceType<typeof Vue>)
+      ?.$el
     if (overlayElement) {
       overlayElement.addEventListener('scroll', this.onOverlayScroll)
       this.onOverlayScroll()
@@ -44,15 +48,18 @@ export default class OzmaOverlay extends Vue {
     /* eslint-enable @typescript-eslint/unbound-method */
   }
 
-  private handleArgumentOverlayHidden() {
+  handleArgumentOverlayHidden() {
     /* eslint-disable @typescript-eslint/unbound-method */
-    const overlayElement = (this.$refs.overlayRef as Vue)?.$el
+    const overlayElement = (this.$refs.overlayRef as InstanceType<typeof Vue>)
+      ?.$el
     if (overlayElement) {
       overlayElement.removeEventListener('scroll', this.onOverlayScroll)
     }
     /* eslint-enable @typescript-eslint/unbound-method */
   }
 }
+
+export default toNative(OzmaOverlay)
 </script>
 
 <style lang="scss">

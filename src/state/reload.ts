@@ -1,5 +1,4 @@
 import { Module } from 'vuex'
-import Vue from 'vue'
 
 export type ReloadKey = string
 
@@ -17,10 +16,10 @@ const reloadModule: Module<IReloadState, {}> = {
       state,
       { key, handler }: { key: ReloadKey; handler: () => void },
     ) => {
-      Vue.set(state.handlers, key, handler)
+      state.handlers[key] = handler
     },
     removeHandler: (state, key: ReloadKey) => {
-      Vue.delete(state.handlers, key)
+      delete state.handlers[key]
     },
   },
   actions: {

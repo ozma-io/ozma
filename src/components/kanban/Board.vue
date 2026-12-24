@@ -9,14 +9,24 @@
       data-dragscroll
       :title="column.title ? $ustOrEmpty(column.title) : undefined"
       :cards="column.cards"
+      :group-name="uid"
       :width="columnWidth"
       :color-variables="column.colorVariables"
       :background-color="backgroundColor"
       :create-button="createButton"
       :allow-dragging="allowDragging"
-      @add="onAdd(column.column, columnIndex, ...arguments)"
-      @move="onMove(column.column, columnIndex, ...arguments)"
-      @remove="onRemove(column.column, columnIndex, ...arguments)"
+      @add="
+        (card: unknown, index: number) =>
+          onAdd(column.column, columnIndex, card, index)
+      "
+      @move="
+        (card: unknown, from: number, to: number) =>
+          onMove(column.column, columnIndex, card, from, to)
+      "
+      @remove="
+        (card: unknown, index: number) =>
+          onRemove(column.column, columnIndex, card, index)
+      "
       @create="$emit('create', column.column, columnIndex)"
       @drag-start="dragging = true"
       @drag-end="dragging = false"
@@ -29,8 +39,7 @@
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop } from 'vue-property-decorator'
-import { dragscroll } from 'vue-dragscroll'
+import { toNative, Vue, Component, Prop } from 'vue-facing-decorator'
 
 import { ICard, default as Column } from '@/components/kanban/Column.vue'
 import { UserString } from '@/state/translations'
@@ -40,28 +49,27 @@ export interface IColumn<CardT, ColumnT> {
   key: unknown
   column: ColumnT
   cards: ICard<CardT>[]
+  colorVariables?: Record<string, string>
 }
 
-@Component({ components: { Column }, directives: { dragscroll } })
-export default class Board extends Vue {
+@Component({
+  emits: ['add', 'create', 'move', 'remove'],
+  components: { Column },
+})
+export class Board extends Vue {
   @Prop({ type: Array, required: true }) columns!: IColumn<unknown, unknown>[]
   @Prop({ type: Boolean, default: false }) createButton!: boolean
   @Prop({ type: Number }) columnWidth!: number | null
   @Prop({ type: String }) backgroundColor!: string
   @Prop({ type: Boolean, default: false }) allowDragging!: string
 
-  private dragging = false
+  dragging = false
 
-  private onAdd(
-    column: unknown,
-    columnIndex: number,
-    card: unknown,
-    newIndex: number,
-  ) {
+  onAdd(column: unknown, columnIndex: number, card: unknown, newIndex: number) {
     this.$emit('add', column, columnIndex, card, newIndex)
   }
 
-  private onMove(
+  onMove(
     column: unknown,
     columnIndex: number,
     card: unknown,
@@ -71,7 +79,7 @@ export default class Board extends Vue {
     this.$emit('move', column, columnIndex, card, oldIndex, newIndex)
   }
 
-  private onRemove(
+  onRemove(
     column: unknown,
     columnIndex: number,
     card: unknown,
@@ -80,6 +88,8 @@ export default class Board extends Vue {
     this.$emit('remove', column, columnIndex, card, oldIndex)
   }
 }
+
+export default toNative(Board)
 </script>
 
 <style lang="scss" scoped>

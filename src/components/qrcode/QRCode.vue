@@ -1,13 +1,16 @@
 <template>
-  <div v-if="qrcodeContent !== null" class="qrcode-container rounded">
-    <qrcode :value="qrcodeContent" :options="{ width: height }" />
+  <div
+    v-if="qrcodeContent !== null"
+    class="qrcode-container oz:rounded-[.25rem]!"
+  >
+    <VueQrcode :value="qrcodeContent" :options="{ width: height ?? 200 }" />
   </div>
 </template>
 
 <script lang="ts">
 import type { IEntityRef } from '@ozma-io/ozmadb-js/client'
 import { goodName } from '@ozma-io/ozmadb-js/client'
-import { Component, Prop, Vue } from 'vue-property-decorator'
+import { toNative, Component, Prop, Vue } from 'vue-facing-decorator'
 
 import VueQrcode from '@chenfengyuan/vue-qrcode'
 
@@ -49,12 +52,12 @@ export const encodeQRCode = (qrCode: IQRCode): string => {
 
 @Component({
   components: {
-    [VueQrcode.name]: VueQrcode,
+    VueQrcode,
   },
 })
-export default class QRCode extends Vue {
+export class QRCode extends Vue {
   @Prop({ type: Number }) id!: number | undefined
-  @Prop({ type: Number, default: 200 }) height!: number
+  @Prop({ type: Number, default: 200 }) height!: number | null
   @Prop({ type: Object, required: true }) entity!: IEntityRef
 
   get qrcodeContent(): string | null {
@@ -68,6 +71,8 @@ export default class QRCode extends Vue {
     }
   }
 }
+
+export default toNative(QRCode)
 </script>
 
 <style lang="scss" scoped>

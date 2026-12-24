@@ -19,8 +19,10 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue } from 'vue-property-decorator'
+import { toNative, Component, Vue } from 'vue-facing-decorator'
 
 @Component
-export default class NotFound extends Vue {}
+export class NotFound extends Vue {}
+
+export default toNative(NotFound)
 </script>

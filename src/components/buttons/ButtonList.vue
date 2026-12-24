@@ -1,13 +1,12 @@
 <template>
-  <b-list-group>
-    <template v-for="(button, index) in buttons">
-      <div v-if="button.type === 'divider'" :key="index" class="button-divider">
+  <UiList>
+    <template v-for="(button, index) in buttons" :key="index">
+      <div v-if="button.type === 'divider'" class="button-divider">
         <div class="divider-top" />
         <div class="divider-bottom" />
       </div>
       <ButtonGroup
         v-else-if="button.type === 'button-group'"
-        :key="index"
         :button="button"
         list-item
         @goto="$emit('goto', $event)"
@@ -15,8 +14,7 @@
       />
       <ButtonItem
         v-else
-        :key="index"
-        class="d-flex text-decoration-none"
+        class="oz:flex! oz:no-underline!"
         :button="button"
         list-item
         :list-item-has-right-margin="someButtonHasIcon"
@@ -24,38 +22,47 @@
         @button-click="onClick"
       />
     </template>
-  </b-list-group>
+  </UiList>
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
+import { toNative, Component, Vue, Prop } from 'vue-facing-decorator'
 
-import type { IButton } from '@/components/buttons/buttons'
+import type { Button, IButton } from '@/components/buttons/buttons'
 import ButtonItem from '@/components/buttons/ButtonItem.vue'
 
 @Component({
+  emits: ['button-click', 'goto'],
   components: {
     ButtonItem,
   },
 })
-export default class ButtonList extends Vue {
-  @Prop({ type: Array, required: true }) buttons!: IButton[]
+export class ButtonList extends Vue {
+  @Prop({ type: Array, required: true }) buttons!: Button[]
   @Prop({ type: Boolean, default: false }) listItem!: boolean
 
-  private onClick(button: IButton) {
+  onClick(button: IButton) {
     this.$emit('button-click', button)
   }
 
-  private get someButtonHasIcon() {
+  get someButtonHasIcon() {
     return this.buttons.some((button) => button.icon)
   }
 }
+
+export default toNative(ButtonList)
 </script>
 
 <style lang="scss" scoped>
-.list-group {
+.ui-list {
   max-height: 60vh;
   overflow-y: auto;
+}
+
+/* A link wraps its item in an anchor, which would otherwise shrink to the text. */
+:deep(.ozmalink-wrapper > a) {
+  flex: 1;
+  min-width: 0;
 }
 
 .divider-top {

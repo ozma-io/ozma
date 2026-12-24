@@ -327,10 +327,10 @@ const requestLogin = (
   let realPath: string
   if (opts.path) {
     realPath = opts.path
-  } else if (router.currentRoute.name === 'auth_response') {
+  } else if (router.currentRoute.value.name === 'auth_response') {
     realPath = router.resolve({ name: 'main' }).href
   } else {
-    realPath = router.currentRoute.fullPath
+    realPath = router.currentRoute.value.fullPath
   }
   const savedState: IOIDCState = {
     nonce,
@@ -394,9 +394,12 @@ const stopTimeouts = ({ state, commit }: ActionContext<IAuthState, {}>) => {
 const authQueryKey = '__auth'
 
 export const getAuthedLink = (auth: CurrentAuth): string => {
-  const query = { ...router.currentRoute.query }
+  const query = { ...router.currentRoute.value.query }
   query[authQueryKey] = auth.refreshToken
-  const href = router.resolve({ path: router.currentRoute.path, query }).href
+  const href = router.resolve({
+    path: router.currentRoute.value.path,
+    query,
+  }).href
   return window.location.origin + href
 }
 
@@ -475,11 +478,9 @@ export const authModule: Module<IAuthState, {}> = {
             return
           }
 
-          await new Promise<void>((resolve) => {
-            router.onReady(resolve)
-          }) // Await till router is ready.
+          await router.isReady() // Await till router is ready.
 
-          if (router.currentRoute.name === 'auth_response') {
+          if (router.currentRoute.value.name === 'auth_response') {
             const stateString = getQueryValue('state')
             if (stateString !== null) {
               const savedState: IOIDCState = JSON.parse(atob(stateString))
@@ -522,10 +523,12 @@ export const authModule: Module<IAuthState, {}> = {
             }
           } else if (
             developmentMode &&
-            authQueryKey in router.currentRoute.query
+            authQueryKey in router.currentRoute.value.query
           ) {
-            const refreshToken = String(router.currentRoute.query[authQueryKey])
-            const newQuery = { ...router.currentRoute.query }
+            const refreshToken = String(
+              router.currentRoute.value.query[authQueryKey],
+            )
+            const newQuery = { ...router.currentRoute.value.query }
             delete newQuery[authQueryKey]
             await router.replace({ query: newQuery })
             const params: Record<string, string> = {

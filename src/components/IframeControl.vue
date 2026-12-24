@@ -34,22 +34,25 @@
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop, Watch } from 'vue-property-decorator'
-import { Action } from 'vuex-class'
+import { toNative, Vue, Component, Prop, Watch } from 'vue-facing-decorator'
 import { IViewExprResult } from '@ozma-io/ozmadb-js/client'
+import { Action } from '@/state/decorators'
 
 import { IIframeRef } from '@/api'
 import Errorbox from '@/components/Errorbox.vue'
 import EmbeddedContainer from './EmbeddedContainer.vue'
 import type { ICallApi } from '@/state/auth'
 
-@Component({ components: { Errorbox, EmbeddedContainer } })
-export default class IframeControl extends Vue {
+@Component({
+  emits: ['goto', 'update:value'],
+  components: { Errorbox, EmbeddedContainer },
+})
+export class IframeControl extends Vue {
   @Prop({ type: String }) src!: string | undefined
   @Prop({ type: String }) srcdoc!: string | undefined
   @Prop({ type: Object }) iframeRef!: IIframeRef | undefined
   @Prop({ required: true }) value!: unknown
-  @Prop({ type: Number }) height!: number
+  @Prop({ type: [Number, String] }) height!: number | string | undefined
 
   @Action('callApi') callApi!: ICallApi
 
@@ -84,14 +87,20 @@ export default class IframeControl extends Vue {
   }
 
   get style() {
-    if (this.height || this.requestedHeight) {
-      return {
-        height: `${this.requestedHeight ?? this.height}px`,
-      }
+    if (this.requestedHeight) {
+      return { height: `${this.requestedHeight}px` }
+    }
+    if (typeof this.height === 'string' && this.height.endsWith('%')) {
+      return { height: this.height }
+    }
+    if (this.height) {
+      return { height: `${this.height}px` }
     }
     return undefined
   }
 }
+
+export default toNative(IframeControl)
 </script>
 
 <style lang="scss" scoped>

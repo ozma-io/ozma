@@ -25,13 +25,13 @@
 </template>
 
 <script lang="ts">
-import { Component, Prop, Vue } from 'vue-property-decorator'
+import { toNative, Component, Prop, Vue } from 'vue-facing-decorator'
 import moment, { Moment } from 'moment'
 
 import * as Utils from '@/utils'
 
-@Component
-export default class DaysInMonth extends Vue {
+@Component({ emits: ['update:selected-value'] })
+export class DaysInMonth extends Vue {
   @Prop({ type: moment }) startValue!: Moment
   @Prop({ type: moment }) selectedValue!: Moment
 
@@ -52,6 +52,8 @@ export default class DaysInMonth extends Vue {
     return moment()
   }
 }
+
+export default toNative(DaysInMonth)
 </script>
 
 <style lang="scss" scoped>

@@ -1,5 +1,7 @@
 name: ozma
-on: push
+on:
+  pull_request:
+  push:
 
 jobs:
   build:
@@ -18,25 +20,25 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.x
-          cache: yarn
+          node-version: 24.x
+      - name: Enable Corepack Yarn
+        run: corepack enable
       - name: Build ozma-embedded
         working-directory: ./ozma-embedded
         run: |
-          yarn set version stable
           yarn install --immutable
           yarn build
       - name: Install Dependencies
         run: |
-          yarn set version stable
           yarn install --immutable
           yarn link ./ozma-embedded
       - name: Check Formatting
-        run: |
-          yarn prettier -c
+        run: yarn exec prettier --check src index.html vite.config.ts tsconfig.json package.json
       - name: Lint
         run: |
           yarn lint --no-fix --max-warnings 0
+      - name: Type Check
+        run: yarn typecheck
       - name: Build
         run: |
           yarn build

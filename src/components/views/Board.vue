@@ -57,10 +57,9 @@
 
 <script lang="ts">
 import * as R from 'ramda'
-import { Component } from 'vue-property-decorator'
-import { mixins } from 'vue-class-component'
-import { namespace } from 'vuex-class'
+import { toNative, Component, mixins } from 'vue-facing-decorator'
 import { RowId } from '@ozma-io/ozmadb-js/client'
+import { namespace } from '@/state/decorators'
 
 import { mapMaybe, NeverError, tryDicts } from '@/utils'
 import {
@@ -121,12 +120,14 @@ type BoardColumnsType = IEnumColumns | IReferenceColumns
 
 const query = namespace('query')
 
+const BoardBase = mixins(
+  BaseUserView,
+  BaseEntriesView,
+) as unknown as new () => EmptyBaseUserView & BaseEntriesView
+
 @UserView()
-@Component({ components: { Board, Errorbox, RowCard } })
-export default class UserViewBoard extends mixins<
-  EmptyBaseUserView,
-  BaseEntriesView
->(BaseUserView, BaseEntriesView) {
+@Component({ emits: ['goto'], components: { Board, Errorbox, RowCard } })
+export class UserViewBoard extends BoardBase {
   @query.Action('addWindow') addWindow!: (queryObj: IQuery) => Promise<void>
 
   protected async mounted() {
@@ -613,6 +614,8 @@ export default class UserViewBoard extends mixins<
     }
   }
 }
+
+export default toNative(UserViewBoard)
 </script>
 
 <style lang="scss" scoped>

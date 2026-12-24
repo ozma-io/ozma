@@ -13,7 +13,7 @@
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop } from 'vue-property-decorator'
+import { toNative, Vue, Component, Prop } from 'vue-facing-decorator'
 
 import type { ColorVariantAttribute } from '@/utils_colors'
 import {
@@ -22,7 +22,7 @@ import {
 } from '@/utils_colors'
 
 @Component
-export default class KanbanCard extends Vue {
+export class KanbanCard extends Vue {
   // FIXME: Again, specific to our usage of kanban. Can we move this logic to a slot?
   @Prop({ type: String }) backgroundColor!: string | undefined
   @Prop({ type: Object }) colorVariantAttribute!: ColorVariantAttribute
@@ -33,14 +33,16 @@ export default class KanbanCard extends Vue {
     }
   }
 
-  private get variantClassName(): string | null {
+  get variantClassName(): string | null {
     return getColorVariantAttributeClassName(this.colorVariantAttribute)
   }
 
-  private get variantVariables(): Record<string, string> | null {
+  get variantVariables(): Record<string, string> | null {
     return getColorVariantAttributeVariables(this.colorVariantAttribute)
   }
 }
+
+export default toNative(KanbanCard)
 </script>
 
 <style lang="scss" scoped>

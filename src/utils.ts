@@ -1,6 +1,6 @@
 // eslint-disable-next-line
+import { nextTick } from 'vue'
 import * as R from 'ramda'
-import Vue, { RenderContext } from 'vue'
 import sanitizeHtml from 'sanitize-html'
 import { Link } from './links'
 
@@ -42,7 +42,7 @@ export const never: Promise<any> = new Promise((resolve) => {})
 
 export const nextRender = (): Promise<void> =>
   new Promise((resolve) => {
-    Vue.nextTick(() =>
+    void nextTick(() =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     )
   })
@@ -116,7 +116,20 @@ export const fetchJson = async (
   init?: RequestInit,
 ): Promise<any> => {
   const response = await fetchSuccess(input, init)
-  return response.json()
+  return parseResponseJson(response)
+}
+
+export const parseResponseJson = async (response: Response): Promise<any> => {
+  if (response.status === 204 || response.status === 205) {
+    return null
+  }
+
+  const rawBody = await response.text()
+  if (rawBody.trim() === '') {
+    return null
+  }
+
+  return JSON.parse(rawBody)
 }
 
 export const randomId = () => {
@@ -199,7 +212,7 @@ export const syncObject = (to: object, from: object) => {
   updateObject(to, from)
   Object.entries(to).forEach(([name, oldValue]) => {
     if (!(name in from)) {
-      Vue.delete(to, name)
+      delete (to as Record<string, unknown>)[name]
     }
   })
 }
@@ -207,7 +220,7 @@ export const syncObject = (to: object, from: object) => {
 export const updateObject = (to: object, from: object) => {
   Object.entries(from).forEach(([name, newValue]) => {
     if (!(name in to) || (to as any)[name] !== newValue) {
-      Vue.set(to, name, newValue)
+      ;(to as Record<string, unknown>)[name] = newValue
     }
   })
 }
@@ -219,7 +232,7 @@ export const deepSyncObject = (to: object | null, from: object | null) => {
 
   Object.entries(from).forEach(([name, newValue]: [string, unknown]) => {
     if (!(name in to)) {
-      Vue.set(to, name, newValue)
+      ;(to as Record<string, unknown>)[name] = newValue
     } else {
       const oldValue = (to as Record<string, unknown>)[name]
       // FIXME: if `newValue` is array with objects, then it wont work right, doesn't it?
@@ -234,14 +247,14 @@ export const deepSyncObject = (to: object | null, from: object | null) => {
         ) {
           deepSyncObject(oldValue, newValue)
         } else {
-          Vue.set(to, name, newValue)
+          ;(to as Record<string, unknown>)[name] = newValue
         }
       }
     }
   })
   Object.keys(to).forEach((name) => {
     if (!(name in from)) {
-      Vue.delete(to, name)
+      delete (to as Record<string, unknown>)[name]
     }
   })
 }
@@ -350,7 +363,7 @@ export class ObjectMap<K, V> {
 
   insert(k: K, v: V) {
     const key = valueSignature(k)
-    Vue.set(this.entriesMap, key, [k, v])
+    this.entriesMap[key] = [k, v]
   }
 
   exists(k: K) {
@@ -400,7 +413,7 @@ export class ObjectMap<K, V> {
 
   delete(k: K) {
     const key = valueSignature(k)
-    Vue.delete(this.entriesMap, key)
+    delete this.entriesMap[key]
   }
 }
 
@@ -409,7 +422,7 @@ export class ObjectSet<K> {
 
   insert(k: K) {
     const key = valueSignature(k)
-    Vue.set(this.entriesMap, key, k)
+    this.entriesMap[key] = k
   }
 
   exists(k: K) {
@@ -427,7 +440,7 @@ export class ObjectSet<K> {
 
   delete(k: K) {
     const key = valueSignature(k)
-    Vue.delete(this.entriesMap, key)
+    delete this.entriesMap[key]
   }
 }
 
@@ -468,19 +481,6 @@ export const debugLogTrace = <H, T extends any[]>(
   console.trace(...args)
 }
 
-export const vueEmit = <T extends unknown[]>(
-  context: RenderContext,
-  name: string,
-  ...args: T
-) => {
-  const listener = context.listeners[name]
-  if (listener instanceof Array) {
-    listener.forEach((handler) => handler(...args))
-  } else if (listener instanceof Function) {
-    listener(...args)
-  }
-}
-
 export type ReferenceName = string
 
 export interface IResource<M, T> {
@@ -500,7 +500,7 @@ export class ResourceMap<V, M = undefined> {
       value,
       refs: { [reference]: meta },
     }
-    Vue.set(this.resourcesMap, key, resource)
+    this.resourcesMap[key] = resource
   }
 
   refreshResource(key: string, value: V) {
@@ -516,16 +516,16 @@ export class ResourceMap<V, M = undefined> {
     if (resource === undefined) {
       throw new Error("Resource doesn't exist")
     }
-    Vue.set(resource.refs, name, meta)
+    resource.refs[name] = meta
   }
 
   removeReference(key: string, name: ReferenceName) {
     const resource = this.resourcesMap[key]
     if (resource !== undefined) {
-      Vue.delete(resource.refs, name)
+      delete resource.refs[name]
 
       if (Object.keys(resource.refs).length === 0) {
-        Vue.delete(this.resourcesMap, key)
+        delete this.resourcesMap[key]
       }
 
       return true
@@ -563,7 +563,7 @@ export class ResourceMap<V, M = undefined> {
   }
 
   forceDelete(key: string) {
-    Vue.delete(this.resourcesMap, key)
+    delete this.resourcesMap[key]
   }
 
   keys() {
@@ -891,6 +891,26 @@ const replaceLink = (
 target="_blank" rel="noopener noreferrer" \
 href="${prefix}${formattedMatch}">^</a></b>`
 }
+const htmlEscapes: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}
+export const escapeHtml = (text: string): string =>
+  text.replace(/[&<>"']/g, (char) => htmlEscapes[char])
+
+/* `javascript:` and `data:` links would run scripts with the user's session. */
+export const isSafeHref = (href: string): boolean => {
+  try {
+    const { protocol } = new URL(href, 'https://localhost/')
+    return !/^(javascript|data|vbscript):$/.test(protocol)
+  } catch {
+    return false
+  }
+}
+
 export const replaceHtmlLinksWithInfo = (
   text: string,
 ): { result: string; hasLinks: boolean } => {
@@ -945,7 +965,7 @@ export const getIconType = (str: string | null | undefined): IconType => {
   return isAscii(str) ? 'material' : 'emoji'
 }
 
-export const bootstrapVariants = [
+export const themeVariants = [
   'primary',
   'secondary',
   'success',
@@ -955,7 +975,7 @@ export const bootstrapVariants = [
   'light',
   'dark',
 ] as const
-export type BootstrapVariant = (typeof bootstrapVariants)[number]
+export type ThemeVariant = (typeof themeVariants)[number]
 
 export type ClipboardParseValue =
   | {

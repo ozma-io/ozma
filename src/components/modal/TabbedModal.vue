@@ -1,79 +1,100 @@
 <i18n>
   {
     "en": {
-      "click_anywhere": "You can click anywhere outside of modal window to close it"
+      "close": "Close",
+      "click_anywhere": "You can click anywhere outside of modal window to close it",
+      "drawer_width": "Form width",
+      "drawer_size": "Form size"
     },
     "ru": {
-      "click_anywhere": "Для закрытия модального окна можно нажать в любое место за его пределами"
+      "close": "Закрыть",
+      "click_anywhere": "Для закрытия модального окна можно нажать в любое место за его пределами",
+      "drawer_width": "Ширина формы",
+      "drawer_size": "Размер формы"
     },
     "es": {
-      "click_anywhere": "Puede hacer clic en cualquier lugar fuera de la ventana modal para cerrarla"
+      "close": "Cerrar",
+      "click_anywhere": "Puede hacer clic en cualquier lugar fuera de la ventana modal para cerrarla",
+      "drawer_width": "Ancho del formulario",
+      "drawer_size": "Tamaño del formulario"
     }
   }
 </i18n>
 
 <template>
-  <VueModal
-    adaptive
+  <ModalDialog
+    :show="show"
+    :overlay-blur-enabled="shouldBlurOverlay"
     class="tabbed-modal"
+    :class="{
+      'studio-record-drawer': studioDrawer,
+      'studio-record-motion': studioDrawer && uiAnimationsEnabled,
+      'studio-modal-pending':
+        studioTabModal && activeTab?.pending && !studioDrawer,
+    }"
+    :right-panel="studioDrawer"
+    :panel-resize-label="$t('drawer_width').toString()"
+    :panel-size-label="$t('drawer_size').toString()"
+    :label="activeTab?.title"
+    :focus-trap="studioTabModal"
     :width="modalWidth"
     :height="modalHeight"
-    :min-width="200"
+    :min-width="$isMobile || studioDrawer ? undefined : minWidth"
     :min-height="100"
-    :pivot-y="0.8"
+    :shift-y="0"
     :name="uid"
-    transition="tabbed-modal-transiton"
+    :transition="modalTransition"
+    :overlay-transition="modalOverlayTransition"
     :resizable="!$isMobile"
     :draggable="$isMobile ? false : '.tab-headers'"
     @before-close="beforeClose"
     @opened="onOpened"
     @closed="onClosed"
   >
-    <div v-if="$isMobile" class="mobile-close-button-wrapper">
-      <span class="material-icons">close</span>
-    </div>
-
-    <!-- eslint-disable vue/no-deprecated-slot-attribute -->
-    <div v-else slot="top-right">
-      <div
-        v-b-tooltip.hover.d1000.left.noninteractive="{
+    <template #top-right>
+      <button
+        v-if="$isMobile"
+        type="button"
+        :aria-label="$t('close').toString()"
+        class="mobile-close-button-wrapper"
+        @click="emit('close')"
+      >
+        <AppIcon name="close" />
+      </button>
+      <button
+        v-else
+        v-tooltip.hover.d1000.left.noninteractive="{
           title: $t('click_anywhere').toString(),
         }"
+        type="button"
+        :aria-label="$t('close').toString()"
         class="desktop-close-button-wrapper"
-        @click="$emit('close')"
+        @click="emit('close')"
       >
-        <span class="material-icons">close</span>
-      </div>
-    </div>
-    <!-- eslint-enable vue/no-deprecated-slot-attribute -->
+        <AppIcon name="close" />
+      </button>
+    </template>
 
-    <div class="header d-flex align-items-center">
-      <ButtonsPanel
-        v-if="!$isMobile"
-        class="main-buttons"
-        :buttons="mainButtons"
-        @goto="$emit('goto', $event)"
-      />
-
-      <div v-if="hasTabs" :class="['tab-headers', { 'is-mobile': $isMobile }]">
+    <div v-if="displayedTabs" class="header oz:flex! oz:items-center!">
+      <div :class="['tab-headers', { 'is-mobile': $isMobile }]">
         <ModalTabHeader
-          v-for="(tab, index) in modalTabs"
+          v-for="(tab, index) in displayedTabs"
           :key="tab.key"
           :is-active="index === selectedTab"
           :window-key="tab.key"
-          :only-tab="modalTabs.length === 1"
+          :only-tab="displayedTabs.length === 1"
           @tab-click="switchTab(index)"
-          @tab-close="$emit('tab-close', index)"
+          @tab-close="emit('tab-close', index)"
         >
           <template #header>
-            <ModalContent v-if="tab.header" :content="tab.header" />
+            <ModalContent :render-content="tab.header" />
           </template>
         </ModalTabHeader>
       </div>
     </div>
 
     <div
-      v-if="hasTabs"
+      v-if="displayedTabs"
       :class="[
         'content',
         {
@@ -83,13 +104,13 @@
       ]"
     >
       <div
-        v-for="(tab, index) in modalTabs"
+        v-for="(tab, index) in displayedTabs"
         v-show="index === selectedTab"
         :key="tab.key"
         :data-window="tab.key"
         :class="['tab-content', { 'is-mobile': $isMobile }]"
       >
-        <ModalContent :content="tab.content" />
+        <ModalContent :render-content="tab.content" />
       </div>
     </div>
     <div
@@ -105,162 +126,182 @@
     >
       <slot />
     </div>
-  </VueModal>
+  </ModalDialog>
 </template>
 
-<script lang="ts">
-import { Component, Prop, Vue, Watch } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
+<script setup lang="ts">
+import {
+  computed,
+  getCurrentInstance,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  useId,
+  watch,
+} from 'vue'
+import { useStore } from 'vuex'
+import type { CurrentSettings } from '@/state/settings'
+import type { IThemeRef } from '@/utils_colors'
+import { isEditorialStudio } from '@/utils/glass2'
+import ModalContent from './ModalContent'
+import ModalDialog from './ModalDialog.vue'
+import ModalTabHeader from './ModalTabHeader.vue'
+import type { IModalTab } from './types'
 
-import { WindowKey } from '@/state/windows'
-import ModalContent from '@/components/modal/ModalContent'
-import ModalTabHeader from '@/components/modal/ModalTabHeader.vue'
-import { interfaceButtonVariant } from '@/utils_colors'
-import { Button } from '../buttons/buttons'
-import { IModalTab } from './types'
+const props = withDefaults(
+  defineProps<{
+    modalTabs?: IModalTab[]
+    show?: boolean
+    fullscreen?: boolean
+    overlayBlurEnabled?: boolean
+    width?: string
+    minWidth?: number
+    height?: string
+  }>(),
+  {
+    show: true,
+    overlayBlurEnabled: true,
+    minWidth: 200,
+  },
+)
 
-const windows = namespace('windows')
+const emit = defineEmits<{
+  close: []
+  'tab-close': [index: number]
+  'go-back': []
+  opened: []
+  closed: []
+}>()
 
-@Component({ components: { ModalContent, ModalTabHeader } })
-export default class TabbedModal extends Vue {
-  @windows.Mutation('createWindow') createWindow!: (_: WindowKey) => void
-  @windows.Mutation('destroyWindow') destroyWindow!: (_: WindowKey) => void
-  @windows.Mutation('activateWindow') activateWindow!: (_: WindowKey) => void
+const uid = `tabbed-modal-${useId()}`
+const instance = getCurrentInstance()
+const store = useStore<{
+  settings: { current: CurrentSettings; currentThemeRef: IThemeRef | null }
+  windows: { stack: string[] }
+}>()
+const isMobile = computed(() => instance?.proxy?.$isMobile ?? false)
+const displayedTabs = shallowRef(props.modalTabs)
+const hasTabs = computed(() => displayedTabs.value !== undefined)
+const selectedKey = ref(props.modalTabs?.[0]?.key)
+const selectedTab = computed(() => {
+  const index =
+    displayedTabs.value?.findIndex((tab) => tab.key === selectedKey.value) ?? -1
+  return Math.max(index, 0)
+})
+const activeTab = computed(() => displayedTabs.value?.[selectedTab.value])
+// Reka switches content trees when modal mode changes. Keep the mode stable as the view loads.
+const studioTabModal = computed(
+  () =>
+    hasTabs.value && isEditorialStudio(store.state.settings.currentThemeRef),
+)
+const studioDrawer = computed(
+  () =>
+    studioTabModal.value &&
+    !props.fullscreen &&
+    activeTab.value?.record === true,
+)
+const shouldBlurOverlay = computed(
+  () => activeTab.value?.overlayBlurEnabled ?? props.overlayBlurEnabled,
+)
 
-  @Prop({ type: Array }) modalTabs!: IModalTab[] | undefined
-  @Prop({ type: Boolean, default: true }) show!: boolean
-  @Prop({ type: Boolean, default: false }) fullscreen!: boolean
-  @Prop({ type: String }) width!: string
-  @Prop({ type: String }) height!: string
-  @Prop({ type: Number, default: 0 }) startingTab!: number
-
-  private selectedTab = 0
-
-  private mounted() {
-    if (this.show) {
-      this.$modal.show(this.uid)
+watch(
+  () => [props.show, props.modalTabs] as const,
+  ([show, tabs]) => {
+    if (!show) return
+    const existingKeys = new Set(displayedTabs.value?.map((tab) => tab.key))
+    const autofocus = tabs
+      ?.filter((tab) => tab.autofocus && !existingKeys.has(tab.key))
+      .at(-1)
+    const existing = tabs?.find((tab) => tab.key === selectedKey.value)
+    const fallback = tabs?.[Math.min(selectedTab.value, tabs.length - 1)]
+    displayedTabs.value = tabs
+    selectedKey.value = (autofocus ?? existing ?? fallback)?.key
+  },
+)
+watch(
+  activeTab,
+  (tab) => {
+    if (tab && store.state.windows.stack.includes(tab.key)) {
+      store.commit('windows/activateWindow', tab.key)
     }
-  }
+  },
+  { flush: 'post' },
+)
 
-  @Watch('show')
-  private watchShow(show: boolean, oldShow: boolean) {
-    if (show === oldShow) return
-
-    if (show) {
-      this.$modal.show(this.uid)
-    } else {
-      this.$modal.hide(this.uid)
-    }
-  }
-
-  @Watch('startingTab', { immediate: true })
-  private watchStartingTab() {
-    this.selectedTab = this.startingTab
-    this.fixSelectedTab()
-  }
-
-  @Watch('modalTabs')
-  private watchModalTabs() {
-    this.fixSelectedTab()
-  }
-
-  private fixSelectedTab() {
-    const tabsCount = this.modalTabs?.length ?? 0
-    if (tabsCount === 0 || this.selectedTab < 0) {
-      this.selectedTab = 0
-    } else if (this.selectedTab >= tabsCount) {
-      this.selectedTab = tabsCount - 1
-    }
-  }
-
-  get hasTabs() {
-    return this.modalTabs !== undefined
-  }
-
-  @Watch('selectedTab', { immediate: true })
-  private watchSelectedTab() {
-    if (!this.modalTabs) return
-
-    if (this.modalTabs.length > 0) {
-      const tab = this.modalTabs[this.selectedTab]
-      this.activateWindow(tab.key) // TODO: This activation happens before window creation.
-    }
-  }
-
-  private get mainButtons(): Button[] {
-    return [
-      {
-        type: 'callback',
-        icon: 'arrow_back',
-        variant: interfaceButtonVariant,
-        callback: () => this.$emit('go-back'),
-      },
-    ]
-  }
-
-  // Event is not typed for vue-js-modal
-  private beforeClose(ev: any) {
-    if (this.show) {
-      ev.cancel()
-      this.$emit('close')
-    }
-  }
-
-  private switchTab(index: number) {
-    this.selectedTab = index
-  }
-
-  private get modalWidth(): string {
-    return this.$isMobile && this.fullscreen
-      ? window.innerWidth > 512
-        ? `512px`
-        : '100%'
-      : this.$isMobile
-        ? '100%'
-        : this.fullscreen
-          ? '100%'
-          : this.width
-  }
-
-  private get modalHeight(): string {
-    return this.fullscreen || this.$isMobile ? '100%' : this.height
-  }
-
-  private onOpened() {
-    if (!this.modalTabs) {
-      this.createWindow(this.uid)
-    }
-  }
-
-  private onClosed() {
-    if (!this.modalTabs) {
-      this.destroyWindow(this.uid)
-    }
-  }
+function switchTab(index: number) {
+  selectedKey.value = displayedTabs.value?.[index]?.key
 }
+
+function beforeClose(event: { cancel(): void }) {
+  if (!props.show) return
+  event.cancel()
+  emit('close')
+}
+
+const modalWidth = computed(() => {
+  if (!isMobile.value) return props.fullscreen ? '100%' : props.width
+  return props.fullscreen && window.innerWidth > 512 ? '512px' : '100%'
+})
+const modalHeight = computed(() =>
+  props.fullscreen || isMobile.value ? '100%' : props.height,
+)
+const uiAnimationsEnabled = computed(() =>
+  store.state.settings.current.getEntry('ui_animations_enabled', Boolean, true),
+)
+const modalTransition = computed(() =>
+  uiAnimationsEnabled.value
+    ? studioDrawer.value
+      ? 'studio-record'
+      : 'tabbed-modal-transition'
+    : 'tabbed-modal-transition-noop',
+)
+const modalOverlayTransition = computed(() =>
+  uiAnimationsEnabled.value
+    ? 'tabbed-modal-overlay-transition'
+    : 'tabbed-modal-overlay-transition-noop',
+)
+let windowCreated = false
+
+function onOpened() {
+  if (!hasTabs.value && !windowCreated) {
+    store.commit('windows/createWindow', uid)
+    windowCreated = true
+  }
+  emit('opened')
+}
+
+function destroyWindow() {
+  if (!windowCreated) return
+  store.commit('windows/destroyWindow', uid)
+  windowCreated = false
+}
+
+function onClosed() {
+  displayedTabs.value = props.modalTabs
+  selectedKey.value = props.modalTabs?.[0]?.key
+  destroyWindow()
+  emit('closed')
+}
+
+onBeforeUnmount(destroyWindow)
 </script>
 
 <style lang="scss" scoped>
-.main-buttons {
-  flex-shrink: 0;
-  margin-right: 0.25rem;
-  margin-left: 0.25rem;
-}
-
 .mobile-close-button-wrapper {
   position: fixed;
   top: 0.25rem;
   right: 0.25rem;
+  border: 0;
   border-radius: 10rem;
   background-color: var(--default-backgroundDarker1Color);
   padding: 0.15rem;
-  pointer-events: none;
   line-height: 0;
 }
 
 .desktop-close-button-wrapper {
   cursor: pointer;
   margin: 0.5rem;
+  border: 0;
   border-radius: 10rem;
   background-color: var(--default-backgroundDarker1Color);
   padding: 0.5rem;
@@ -269,6 +310,9 @@ export default class TabbedModal extends Vue {
 
 .header {
   border-bottom: 1px solid var(--userview-background-color);
+  border-top-right-radius: inherit;
+  border-top-left-radius: inherit;
+  overflow: hidden;
 }
 
 .tab-headers {
@@ -276,6 +320,7 @@ export default class TabbedModal extends Vue {
   flex-direction: row;
   width: 100%;
   overflow-x: hidden;
+  user-select: none;
 
   &.is-mobile {
     overflow: auto;
@@ -294,11 +339,15 @@ export default class TabbedModal extends Vue {
   overflow: hidden;
 }
 
-.tabbed-modal ::v-deep > .vm--modal {
+.tabbed-modal > :deep(.vm--modal) {
   display: flex;
   flex-grow: 1;
   flex-flow: column nowrap;
+  backface-visibility: hidden;
+  animation: none !important;
+  will-change: opacity, transform;
   margin-top: 38px;
+  box-shadow: 0 20px 60px -2px var(--default-shadowColor);
   border-radius: 1rem;
   background-color: var(--default-backgroundColor);
   max-height: calc(100% - 38px - 2rem);
@@ -309,6 +358,10 @@ export default class TabbedModal extends Vue {
   }
 }
 
+.tabbed-modal :deep(.input-modal-content) {
+  animation: none !important;
+}
+
 .tab-content {
   height: 100%;
 
@@ -317,17 +370,37 @@ export default class TabbedModal extends Vue {
   }
 }
 
-::v-deep {
-  .tabbed-modal-transition-enter-active,
-  .tabbed-modal-transition-leave-active {
-    transition:
-      opacity 0.4s,
-      transform 0.4s;
+.tabbed-modal {
+  :deep(.tabbed-modal-overlay-transition-enter-active) {
+    transition: opacity 0.22s ease-out;
   }
 
-  .tabbed-modal-transition-enter,
-  .tabbed-modal-transition-leave-to {
-    transform: translateY(5rem);
+  :deep(.tabbed-modal-overlay-transition-leave-active) {
+    transition: opacity 0.2s ease-in;
+  }
+
+  :deep(.tabbed-modal-overlay-transition-enter-from),
+  :deep(.tabbed-modal-overlay-transition-leave-to) {
+    opacity: 0;
+  }
+
+  :deep(.tabbed-modal-transition-enter-active) {
+    transform-origin: center top;
+    transition:
+      opacity 0.24s ease,
+      transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  :deep(.tabbed-modal-transition-leave-active) {
+    transition: opacity 0.2s ease-in;
+  }
+
+  :deep(.tabbed-modal-transition-enter-from) {
+    transform: translateY(0.5rem) scale(0.992);
+    opacity: 0;
+  }
+
+  :deep(.tabbed-modal-transition-leave-to) {
     opacity: 0;
   }
 }

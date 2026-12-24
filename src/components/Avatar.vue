@@ -14,13 +14,13 @@
       >
         {{ placeholderAvatarText }}
       </span>
-      <span v-else class="material-icons"> person </span>
+      <AppIcon v-else name="person" />
     </div>
   </div>
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop } from 'vue-property-decorator'
+import { toNative, Vue, Component, Prop } from 'vue-facing-decorator'
 
 const toColor = (str: string) => {
   let hash = 0
@@ -32,16 +32,16 @@ const toColor = (str: string) => {
 }
 
 @Component({ directives: {} })
-export default class Avatar extends Vue {
+export class Avatar extends Vue {
   @Prop({ required: true }) username!: string | null
   @Prop({ type: Boolean, default: false }) round!: boolean
   @Prop({ type: Number, default: 1.875 }) size!: number // in `rem`
 
-  private get placeholderAvatarColor(): string {
+  get placeholderAvatarColor(): string {
     return this.username ? toColor(this.username) : '#ccc'
   }
 
-  private get placeholderAvatarText(): string | null {
+  get placeholderAvatarText(): string | null {
     return (
       this.username
         ?.split(' ', 2)
@@ -51,13 +51,15 @@ export default class Avatar extends Vue {
     )
   }
 
-  private get circleSize() {
+  get circleSize() {
     return `${this.size}rem`
   }
-  private get letterFontSize() {
+  get letterFontSize() {
     return `${this.size / 2}rem`
   }
 }
+
+export default toNative(Avatar)
 </script>
 
 <style lang="scss" scoped>

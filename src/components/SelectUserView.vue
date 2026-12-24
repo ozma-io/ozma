@@ -28,9 +28,9 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
+import { toNative, Component, Vue, Prop } from 'vue-facing-decorator'
 import { IEntityRef, IEntity } from '@ozma-io/ozmadb-js/client'
+import { namespace } from '@/state/decorators'
 
 import { inheritedFromEntity } from '@/values'
 import type { IQuery } from '@/state/query'
@@ -45,8 +45,11 @@ const errors = namespace('errors')
 
 const errorKey = 'modal_user_view'
 
-@Component({ components: { ModalUserView } })
-export default class SelectUserView extends Vue {
+@Component({
+  emits: ['close', 'select', 'update:actions'],
+  components: { ModalUserView },
+})
+export class SelectUserView extends Vue {
   @entities.Action('getEntity') getEntity!: (
     ref: IEntityRef,
   ) => Promise<IEntity>
@@ -62,14 +65,14 @@ export default class SelectUserView extends Vue {
   @Prop({ type: Boolean, default: false }) autofocus!: boolean
   @Prop({ type: String, required: true }) parentScope!: ScopeName
 
-  private currentView: IQuery = null as any
+  currentView: IQuery = null as any
 
   private created() {
     this.currentView = this.initialView
     this.lockScope(this.parentScope)
   }
 
-  private async selectFromView(selection: ISelectionRef) {
+  async selectFromView(selection: ISelectionRef) {
     if (this.selectEntity === undefined) {
       throw new Error('Impossible')
     }
@@ -86,17 +89,19 @@ export default class SelectUserView extends Vue {
     this.$emit('select', selection.id)
   }
 
-  private closeView() {
+  closeView() {
     this.$emit('close')
   }
 
-  private destroyed() {
+  private unmounted() {
     this.resetErrors(errorKey)
     this.unlockScope(this.parentScope)
   }
 
-  private goto({ query }: { query: IQuery; replace?: boolean }) {
+  goto({ query }: { query: IQuery; replace?: boolean }) {
     this.currentView = query
   }
 }
+
+export default toNative(SelectUserView)
 </script>

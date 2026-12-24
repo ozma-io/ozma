@@ -66,26 +66,50 @@
         :key="window.key"
         is-root
         :view="window.query"
+        :query-window-key="window.key"
+        :record-queue="window.recordQueue"
         :autofocus="query.selectedWindow === window.key"
+        :saving-record="savingInProgress || Boolean(autoSaveInProgress)"
         @close="closeWindow(window.key)"
         @goto-previous="goBack(window.key)"
         @go-back="$router.back()"
         @goto="push({ ...$event, key: window.key })"
+        @save="saveView"
       />
     </template>
 
-    <div :class="'userview-upper-div'">
+    <BrandBar v-if="showBrandBar" @goto="push({ ...$event, key: null })" />
+
+    <div
+      class="userview-upper-div"
+      :class="{
+        'editorial-table-page': useEditorialTablePage,
+        'editorial-menu-page': useEditorialMenuPage,
+        'editorial-students-list': useEditorialStudentsList,
+      }"
+    >
       <HeaderPanel
         class="header-panel"
         type="root"
+        :record-view="isFormView"
+        :create-record="query?.root.args.args === null"
+        :saving-record="savingInProgress || Boolean(autoSaveInProgress)"
+        :table-view="isTableView"
+        :menu-view="isMenuView"
+        inline-form-scope="root"
+        :students-list="useEditorialStudentsList"
         :title="titleOrNewEntry ?? undefined"
         :buttons="buttons"
         :is-enable-filter="enableFilter"
-        :filter-string="query.root.search"
+        :filter-string="query?.root.search ?? ''"
         :argumentEditorProps="argumentEditorProps"
         :is-loading="uvLoading"
+        :icon="viewIcon"
+        :description="description ?? undefined"
+        :record-count="rowCount"
         @update:filter-string="replaceSearch({ key: null, search: $event })"
         @goto="push({ ...$event, key: null })"
+        @save="saveView"
       >
         <template #left-slot>
           <ButtonsPanel
@@ -95,7 +119,7 @@
         </template>
 
         <template #right-slot>
-          <div class="profile-button-wrapper">
+          <div v-if="!showBrandBar" class="profile-button-wrapper">
             <ProfileButton />
           </div>
         </template>
@@ -103,8 +127,11 @@
 
       <AlertBanner />
 
-      <div class="userview-div">
+      <div
+        :class="['userview-div', { 'userview-div--iframe-only': iframeOnly }]"
+      >
         <UserView
+          v-if="query"
           ref="userViewRef"
           is-root
           is-top-level
@@ -122,7 +149,13 @@
           @update:description="description = $event"
           @update:url="url = $event"
           @update:is-loading="uvLoading = $event"
+          @update:iframe-only="iframeOnly = $event"
+          @update:is-form-view="isFormView = $event"
+          @update:is-table-view="isTableView = $event"
+          @update:is-menu-view="isMenuView = $event"
           @update:current-page="replacePage({ key: null, page: $event })"
+          @update:icon="viewIcon = $event"
+          @update:row-count="rowCount = $event"
           @update:argument-editor-props="argumentEditorProps = $event"
         />
       </div>
@@ -134,32 +167,33 @@
           'is-mobile': $isMobile,
         },
       ]"
+      :style="saveClusterStyle"
     >
       <transition name="fade-2">
         <button
           v-if="canClearUnsavedChanges"
-          v-b-tooltip.hover.d1000.right.noninteractive="{
+          v-tooltip.hover.d1000.right.noninteractive="{
             title: $t('clear_changes').toString(),
             disabled: $isMobile,
           }"
           class="save-cluster-button reset-changes-button"
           @click="resetChanges"
         >
-          <span class="material-icons md-36"> restart_alt </span>
+          <AppIcon class="md-36" name="restart_alt" />
         </button>
       </transition>
 
       <transition name="fade-2">
         <button
           v-if="errors.length > 0"
-          v-b-tooltip.hover.d1000.right.noninteractive="{
+          v-tooltip.hover.d1000.right.noninteractive="{
             title: $t('show_errors').toString(),
             disabled: $isMobile,
           }"
           class="save-cluster-button show-errors-button"
           @click="makeErrorToast"
         >
-          <span class="material-icons md-36"> help_outline </span>
+          <AppIcon class="md-36" name="help_outline" />
         </button>
       </transition>
 
@@ -168,31 +202,31 @@
           v-if="(autoSaveInProgress || savingInProgress) && errors.length === 0"
           class="save-cluster-button saving-indicator"
         >
-          <div class="spinner-border saving-indicator-spinner" />
+          <div class="ui-spinner saving-indicator-spinner" />
         </div>
-        <div v-else-if="isLoading" class="spinner-border loading-spinner" />
+        <div v-else-if="isLoading" class="ui-spinner loading-spinner" />
         <div v-else-if="!changes.isEmpty">
           <button
-            v-b-tooltip.hover.d1000.right.noninteractive="{
+            v-tooltip.hover.d1000.right.noninteractive="{
               title: $t('save').toString(),
               disabled: $isMobile,
             }"
             class="save-cluster-button save-button save"
             @click.capture.stop="saveView"
           >
-            <span class="material-icons md-36"> save </span>
+            <AppIcon class="md-36" name="save" />
           </button>
         </div>
       </transition>
 
       <div
         v-if="allowBusinessMode && !settingsPending && developmentModeEnabled"
-        v-b-tooltip.hover.d1000.right.noninteractive="{
+        v-tooltip.hover.d1000.right.noninteractive="{
           title: $t('development_mode_indicator').toString(),
         }"
         class="development-mode-indicator"
       >
-        <span class="material-icons md-36">developer_mode</span>
+        <AppIcon class="md-36" name="developer_mode" />
       </div>
     </div>
     <QRCodeScannerModal
@@ -205,9 +239,11 @@
 </template>
 
 <script lang="ts">
-import { Route } from 'vue-router'
-import { Component, Vue, Watch } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
+import type { RouteLocationNormalizedLoaded as Route } from 'vue-router'
+import { toNative, Component, Vue, Watch } from 'vue-facing-decorator'
+import { confirm, hideToast, toast } from '@/components/ui/overlays/services'
+import { eventBus } from '@/eventBus'
+import { namespace } from '@/state/decorators'
 
 import { setHeadTitle, setHeadMeta } from '@/elements'
 import { ErrorKey } from '@/state/errors'
@@ -218,6 +254,7 @@ import {
   ScopeName,
 } from '@/state/staging_changes'
 import ModalUserView from '@/components/ModalUserView.vue'
+import type UserView from '@/components/UserView.vue'
 import ProgressBar from '@/components/ProgressBar.vue'
 import { CurrentAuth, INoAuth } from '@/state/auth'
 import {
@@ -236,7 +273,15 @@ import QRCodeScannerModal from './qrcode/QRCodeScannerModal.vue'
 import { UserString } from '@/state/translations'
 import { IArgumentEditorProps } from './ArgumentEditor.vue'
 import ProfileButton from './ProfileButton.vue'
+import { topWindowZIndex } from './modal/overlayLayers'
 import AlertBanner from './AlertBanner.vue'
+import BrandBar from './BrandBar.vue'
+import {
+  isEditorialFeaturedList,
+  isEditorialTheme,
+  isGlass2Theme,
+} from '@/utils/glass2'
+import type { IThemeRef } from '@/utils_colors'
 
 const auth = namespace('auth')
 const staging = namespace('staging')
@@ -252,38 +297,41 @@ const errors = namespace('errors')
     HeaderPanel,
     ProfileButton,
     AlertBanner,
+    BrandBar,
   },
-  /* Two hooks below catches only browser navigation buttons,
-   * other ways of changing current page are handled in query module.
-   */
-  async beforeRouteUpdate(
-    this: TopLevelUserView,
-    to: Route,
-    from: Route,
-    next: any,
-  ) {
-    try {
-      await this.submitChanges({ errorOnIncomplete: true })
-      next()
-    } catch (_) {
-      next(false)
-    }
-  },
-  async beforeRouteLeave(
-    this: TopLevelUserView,
-    to: Route,
-    from: Route,
-    next: any,
-  ) {
-    try {
-      await this.submitChanges({ errorOnIncomplete: true })
-      next()
-    } catch (_) {
-      next(false)
-    }
+  options: {
+    /* Two hooks below catches only browser navigation buttons,
+     * other ways of changing current page are handled in query module.
+     */
+    async beforeRouteUpdate(
+      this: TopLevelUserView,
+      to: Route,
+      from: Route,
+      next: any,
+    ) {
+      try {
+        await this.submitChanges({ errorOnIncomplete: true })
+        next()
+      } catch (_) {
+        next(false)
+      }
+    },
+    async beforeRouteLeave(
+      this: TopLevelUserView,
+      to: Route,
+      from: Route,
+      next: any,
+    ) {
+      try {
+        await this.submitChanges({ errorOnIncomplete: true })
+        next()
+      } catch (_) {
+        next(false)
+      }
+    },
   },
 })
-export default class TopLevelUserView extends Vue {
+export class TopLevelUserView extends Vue {
   @auth.State('current') currentAuth!: CurrentAuth | INoAuth | null
   @auth.State('pending') authPending!: Promise<void> | null
   @auth.State('protectedCalls') protectedCalls!: number
@@ -324,6 +372,7 @@ export default class TopLevelUserView extends Vue {
   @errors.State('errors') rawErrors!: Record<ErrorKey, string[]>
   @errors.State('silent') silentErrors!: boolean
   @settings.State('current') currentSettings!: CurrentSettings
+  @settings.State('currentThemeRef') currentThemeRef!: IThemeRef | null
   @settings.State('pending') settingsPending!: Promise<CurrentSettings> | null
   @settings.State('userIsRoot') userIsRoot!: boolean
   @settings.Getter('developmentModeEnabled') developmentModeEnabled!: boolean
@@ -336,32 +385,41 @@ export default class TopLevelUserView extends Vue {
     value: string
   }) => Promise<void>
 
-  private enableFilter = false
+  enableFilter = false
   private styleNode!: HTMLStyleElement
-  private userViewStyle: string | null = null
+  userViewStyle: string | null = null
+  iframeOnly = false
+  isFormView = false
+  isTableView = false
+  isMenuView = false
   private finalSettingsStyle: string | null = null
-  private title: UserString | null = null
-  private description: UserString | null = null
-  private url: UserString | null = null
-  private uvLoading = true
+  title: UserString | null = null
+  description: UserString | null = null
+  viewIcon: string | null = null
+  rowCount: number | null = null
+  url: UserString | null = null
+  uvLoading = true
 
-  private buttons: Button[] = []
-  private argumentEditorProps: IArgumentEditorProps | null = null
+  buttons: Button[] = []
+  argumentEditorProps: IArgumentEditorProps | null = null
 
-  private currentQRCodeLink: Link | null = null
+  currentQRCodeLink: Link | null = null
 
   private get isSaving(): boolean {
     return this.protectedCalls > 0
   }
 
-  private get navigationButtons(): Button[] {
+  get navigationButtons(): Button[] {
+    const back: Button = {
+      type: 'callback',
+      icon: 'arrow_back',
+      variant: interfaceButtonVariant,
+      callback: () => this.$router.back(),
+    }
+    if (this.useEditorialMenuPage && this.isMainMenu) return [back]
+
     return [
-      {
-        type: 'callback',
-        icon: 'arrow_back',
-        variant: interfaceButtonVariant,
-        callback: () => this.$router.back(),
-      },
+      back,
       {
         type: 'link',
         icon: 'home',
@@ -369,6 +427,34 @@ export default class TopLevelUserView extends Vue {
         link: homeLink,
       },
     ]
+  }
+
+  get showBrandBar(): boolean {
+    return isGlass2Theme(this.currentThemeRef)
+  }
+
+  get useEditorialStudentsList(): boolean {
+    return isEditorialFeaturedList(
+      this.currentThemeRef,
+      this.argumentEditorProps?.userView.attributes,
+    )
+  }
+
+  get useEditorialTablePage(): boolean {
+    return this.isTableView && isEditorialTheme(this.currentThemeRef)
+  }
+
+  get useEditorialMenuPage(): boolean {
+    return this.isMenuView && isEditorialTheme(this.currentThemeRef)
+  }
+
+  private get isMainMenu(): boolean {
+    const source = this.query?.root.args.source
+    return (
+      source?.type === 'named' &&
+      source.ref.schema === 'user' &&
+      source.ref.name === 'main'
+    )
   }
 
   get titleOrNewEntry(): string | null {
@@ -388,16 +474,16 @@ export default class TopLevelUserView extends Vue {
 
   mounted() {
     /* eslint-disable @typescript-eslint/unbound-method */
-    this.$root.$on('open-qrcode-scanner', this.openQRCodeScanner)
+    eventBus.on('open-qrcode-scanner', this.openQRCodeScanner)
     document.addEventListener('keydown', this.onKeydown)
     /* eslint-enable @typescript-eslint/unbound-method */
   }
 
-  destroyed() {
+  unmounted() {
     this.styleNode.remove()
 
     /* eslint-disable @typescript-eslint/unbound-method */
-    this.$root.$off('open-qrcode-scanner', this.openQRCodeScanner)
+    eventBus.off('open-qrcode-scanner', this.openQRCodeScanner)
     document.removeEventListener('keydown', this.onKeydown)
     /* eslint-enable @typescript-eslint/unbound-method */
   }
@@ -422,7 +508,7 @@ export default class TopLevelUserView extends Vue {
   private openQRCodeScanner(link: Link | null) {
     if (link !== null) {
       this.currentQRCodeLink = link
-      ;(this.$refs.scanner as QRCodeScannerModal).scan()
+      ;(this.$refs.scanner as InstanceType<typeof QRCodeScannerModal>).scan()
     }
   }
 
@@ -455,10 +541,10 @@ export default class TopLevelUserView extends Vue {
     return []
   }
 
-  private makeErrorToast() {
-    this.$bvToast.hide()
+  makeErrorToast() {
+    hideToast()
     this.errors.forEach((error) => {
-      this.$bvToast.toast(error.toString(), {
+      toast(error.toString(), {
         title: this.$t('error').toString(),
         variant: 'danger',
         solid: true,
@@ -467,12 +553,35 @@ export default class TopLevelUserView extends Vue {
     })
   }
 
-  private get canClearUnsavedChanges() {
+  // Saves changes from open modal windows too, so it stays above them.
+  get saveClusterStyle() {
+    const windowZIndex = topWindowZIndex.value
+    return windowZIndex === null ? undefined : { zIndex: windowZIndex + 1 }
+  }
+
+  get canClearUnsavedChanges() {
     return this.errors.length !== 0 && !this.changes.isEmpty
   }
 
+  private lastRoutePath: string | null = null
+
   @Watch('$route', { deep: true, immediate: true })
   private onRouteChanged() {
+    /* uvLoading does not fire on every navigation (cached views), which
+       would leak the previous view's icon/count into the new header. */
+    this.viewIcon = null
+    this.rowCount = null
+
+    /* Toasts are mounted in a global toaster outside `router-view`, so one
+       raised on this screen would otherwise follow the user to every next
+       one. Query changes (filters, paging, modal windows) stay on the same
+       screen, so only an actual path change clears them. */
+    const { path } = this.$route
+    if (this.lastRoutePath !== null && this.lastRoutePath !== path) {
+      hideToast()
+    }
+    this.lastRoutePath = path
+
     this.resetRoute(this.$route)
   }
 
@@ -480,6 +589,14 @@ export default class TopLevelUserView extends Vue {
   private errorsChanged() {
     if (this.errors.length > 0) {
       this.makeErrorToast()
+    }
+  }
+
+  @Watch('uvLoading')
+  private onUvLoadingChanged(loading: boolean) {
+    if (loading) {
+      this.viewIcon = null
+      this.rowCount = null
     }
   }
 
@@ -510,24 +627,30 @@ export default class TopLevelUserView extends Vue {
     document.head.appendChild(this.styleNode)
   }
 
-  private async resetChanges() {
+  async resetChanges() {
     try {
-      await this.$bvModal.msgBoxConfirm(
+      const confirmed = await confirm(
         this.$t('clear_changes_confirm').toString(),
         {
           okTitle: this.$t('clear_changes_ok').toString(),
           cancelTitle: this.$t('cancel').toString(),
           okVariant: 'danger',
           cancelVariant: 'outline-secondary',
+          frameClass: 'glass-confirm-modal',
+          shellClass: 'glass-confirm-dialog',
+          contentClass: 'glass-confirm-content',
+          bodyClass: 'glass-confirm-body',
+          footerClass: 'glass-confirm-footer',
           centered: true,
         },
       )
+      if (confirmed !== true) return
     } catch (e) {
       return
     }
     await this.clearChanges()
     this.resetErrors()
-    this.$bvToast.hide()
+    hideToast()
   }
 
   private async saveChanges(): Promise<CombinedTransactionResult[]> {
@@ -549,18 +672,35 @@ export default class TopLevelUserView extends Vue {
     }
   }
 
-  private savingInProgress = false
-  private async saveView() {
+  savingInProgress = false
+  async saveView() {
+    if (this.savingInProgress) return
+    const view = this.$refs.userViewRef as
+      | InstanceType<typeof UserView>
+      | undefined
+    const modals = this.$refs.modalUserViews as
+      | InstanceType<typeof ModalUserView>[]
+      | undefined
+    if (
+      view?.finishFieldEditing() === false ||
+      modals?.some((modal) => !modal.finishFieldEditing())
+    ) {
+      return
+    }
+
     this.savingInProgress = true
-    await this.saveChanges()
-    this.savingInProgress = false
+    try {
+      await this.saveChanges()
+    } finally {
+      this.savingInProgress = false
+    }
 
     if (this.errors.length === 0) {
-      this.$bvToast.hide()
+      hideToast()
     }
   }
 
-  private get allowBusinessMode() {
+  get allowBusinessMode() {
     return this.currentSettings.getEntry('allow_business_mode', Boolean, false)
   }
 
@@ -574,6 +714,10 @@ export default class TopLevelUserView extends Vue {
 
   private get settingsStyle(): string {
     return this.currentSettings.getEntry('custom_css', String, '')
+  }
+
+  private get uiAnimationsEnabled(): boolean {
+    return this.currentSettings.getEntry('ui_animations_enabled', Boolean, true)
   }
 
   // async to import additional sanitizeCSS module
@@ -597,6 +741,14 @@ export default class TopLevelUserView extends Vue {
     }
   }
 
+  @Watch('uiAnimationsEnabled', { immediate: true })
+  private onUiAnimationsEnabledChanged(enabled: boolean) {
+    document.documentElement.setAttribute(
+      'data-ui-animations',
+      enabled ? 'on' : 'off',
+    )
+  }
+
   private get finalStyle() {
     return this.finalSettingsStyle ?? '' + this.userViewStyle ?? ''
   }
@@ -607,6 +759,8 @@ export default class TopLevelUserView extends Vue {
     )
   }
 }
+
+export default toNative(TopLevelUserView)
 </script>
 
 <style lang="scss" scoped>
@@ -634,9 +788,14 @@ export default class TopLevelUserView extends Vue {
 }
 
 .userview-div {
+  flex: 1;
   width: 100%;
-  height: 100%;
+  min-height: 0;
   overflow: auto;
+  &--iframe-only {
+    height: 100%;
+    overflow: hidden;
+  }
 }
 
 .userview-upper-div {
@@ -655,6 +814,7 @@ export default class TopLevelUserView extends Vue {
   bottom: 3rem;
   flex-direction: column;
   align-items: center;
+  /* saveClusterStyle raises it above open modal windows. */
   z-index: 1000;
 
   &.is-mobile {
@@ -674,14 +834,14 @@ export default class TopLevelUserView extends Vue {
 
 .reset-changes-button {
   margin-bottom: 0.5rem;
-  background-color: #f2f4f7;
-  color: #777c87;
+  background-color: var(--default-backgroundDarker1Color);
+  color: var(--default-foregroundDarkerColor);
 }
 
 .show-errors-button {
   margin-bottom: 0.5rem;
-  background-color: #f2f4f7;
-  color: #777c87;
+  background-color: var(--default-backgroundDarker1Color);
+  color: var(--default-foregroundDarkerColor);
 }
 
 .save-button {

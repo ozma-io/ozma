@@ -1,5 +1,6 @@
-import Component from 'vue-class-component'
-import { VueConstructor, default as Vue } from 'vue'
+import { toNative } from 'vue-facing-decorator'
+import type { App, Component } from 'vue'
+import type { Vue } from 'vue-facing-decorator'
 
 import { isIOS, isMobile } from '@/utils'
 import { IUserViewHandler } from '@/user_views/combined'
@@ -22,8 +23,9 @@ export interface IUserViewOptions<
   useLazyLoad?: boolean
 }
 
-export interface IUserViewConstructor<V extends Vue = Vue>
-  extends VueConstructor<V> {
+export type IUserViewConstructor<
+  V extends InstanceType<typeof Vue> = InstanceType<typeof Vue>,
+> = Component<V> & {
   handler?: IUserViewHandler<any, any, any>
   useLazyLoad?: boolean
 }
@@ -36,8 +38,8 @@ export const UserView = <
 >(
   opts?: IUserViewOptions<ValueT, RowT, ViewT, T>,
 ) => {
-  return <V extends Vue, VC extends VueConstructor<V>>(constructor: VC) => {
-    const constructorMut = constructor as IUserViewConstructor<V>
+  return <VC extends new () => InstanceType<typeof Vue>>(constructor: VC) => {
+    const constructorMut = toNative(constructor) as VC & IUserViewConstructor
     if (opts !== undefined) {
       if (opts.handler !== undefined) {
         constructorMut.handler = opts.handler
@@ -51,32 +53,17 @@ export const UserView = <
   }
 }
 
-Component.registerHooks([
-  'beforeRouteEnter',
-  'beforeRouteLeave',
-  'beforeRouteUpdate',
-])
-
 export const VueIsMobile = {
-  // eslint-disable-next-line no-shadow
-  install(Vue: VueConstructor, options: unknown) {
-    Object.defineProperty(Vue.prototype, '$isMobile', {
-      get() {
-        return isMobile
-      },
-    })
-
-    Object.defineProperty(Vue.prototype, '$isIOS', {
-      get() {
-        return isIOS
-      },
+  install(app: App) {
+    Object.defineProperties(app.config.globalProperties, {
+      $isMobile: { get: () => isMobile },
+      $isIOS: { get: () => isIOS },
     })
   },
 }
 
-declare module 'vue/types/vue' {
-  // eslint-disable-next-line no-shadow
-  interface Vue {
+declare module 'vue' {
+  interface ComponentCustomProperties {
     $isMobile: boolean
     $isIOS: boolean
   }
