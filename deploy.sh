@@ -66,6 +66,7 @@ fi
 if [[ -n "$ENV_FILE" ]]; then
   [[ -f "$ENV_FILE" ]] || fail ".env file not found: $ENV_FILE"
   while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%$'\r'}
     [[ "$line" == *=* ]] || continue
     key="${line%%=*}"
     [[ "$key" =~ ^#.*$ || -z "$key" ]] && continue
@@ -75,31 +76,57 @@ if [[ -n "$ENV_FILE" ]]; then
         extra_env_lines+=$'\n'"$line"
         continue
         ;;
+      DEPLOY_HOST|DOMAIN|ADMIN_EMAIL|ADMIN_PASSWORD|OZMA_USER_EMAIL|OZMA_USER_PASSWORD|OZMADB_CLIENT_SECRET) ;;
+      *) continue ;;
     esac
     value="${line#*=}"
     value="${value#"${value%%[![:space:]]*}"}"   # trim leading whitespace
-    if [[ "$value" == \"*\"* ]]; then
-      # Double-quoted: everything up to the closing quote, '#' included
-      value="${value#\"}"; value="${value%%\"*}"
-    elif [[ "$value" == \'*\'* ]]; then
-      # Single-quoted: same
-      value="${value#\'}"; value="${value%%\'*}"
+    # Decode once. Keep variable references literal and never evaluate shell code.
+    if [[ "$value" == \"* || "$value" == \'* ]]; then
+      quote=${value:0:1}
+      decoded=
+      i=1
+      while :; do
+        if (( i == ${#value} )); then
+          IFS= read -r line || [[ -n "$line" ]] || fail "Unterminated quote for $key"
+          decoded+=$'\n'
+          value=${line%$'\r'}
+          i=0
+          continue
+        fi
+        char=${value:i:1}
+        i=$((i + 1))
+        [[ $char != "$quote" ]] || break
+        next=${value:i:1}
+        if [[ $char == \\ && $next == "$quote" ]]; then
+          char=$quote
+          i=$((i + 1))
+        elif [[ $quote == '"' && $char == \\ ]]; then
+          case "$next" in
+            \\) char=\\ ;;
+            n) char=$'\n' ;;
+            r) char=$'\r' ;;
+            t) char=$'\t' ;;
+            *) decoded+=$char; continue ;;
+          esac
+          i=$((i + 1))
+        fi
+        decoded+=$char
+      done
+      [[ ${value:i} =~ ^[[:space:]]*(#.*)?$ ]] || fail "Unexpected text after quote for $key"
+      value=$decoded
     else
-      # Unquoted: a comment starts at a '#' that begins the value or follows whitespace
-      [[ "$value" == \#* ]] && value=""
       value="${value%%[[:space:]]#*}"
-      value="${value%"${value##*[![:space:]]}"}"  # trim trailing whitespace
+      value="${value%"${value##*[![:space:]]}"}"
+      quote=
+    fi
+    if [[ $quote != "'" ]]; then
+      value="${value//\$\$/\$}"
     fi
     # Only set if not already set via CLI
-    case "$key" in
-      DEPLOY_HOST)        [[ -z "$DEPLOY_HOST" ]]        && DEPLOY_HOST="$value" ;;
-      DOMAIN)             [[ -z "$DOMAIN" ]]             && DOMAIN="$value" ;;
-      ADMIN_EMAIL)        [[ -z "$ADMIN_EMAIL" ]]        && ADMIN_EMAIL="$value" ;;
-      ADMIN_PASSWORD)     [[ -z "$ADMIN_PASSWORD" ]]     && ADMIN_PASSWORD="$value" ;;
-      OZMA_USER_EMAIL)        [[ -z "$OZMA_USER_EMAIL" ]]        && OZMA_USER_EMAIL="$value" ;;
-      OZMA_USER_PASSWORD)     [[ -z "$OZMA_USER_PASSWORD" ]]     && OZMA_USER_PASSWORD="$value" ;;
-      OZMADB_CLIENT_SECRET)   [[ -z "$OZMADB_CLIENT_SECRET" ]]   && OZMADB_CLIENT_SECRET="$value" ;;
-    esac
+    if [[ -z "${!key}" ]]; then
+      printf -v "$key" "%s" "$value"
+    fi
   done < "$ENV_FILE"
 fi
 
