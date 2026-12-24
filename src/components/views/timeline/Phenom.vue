@@ -22,7 +22,7 @@
     </b>
     <span
       v-if="phenom.type === 'message'"
-      v-b-tooltip.hover.d1000.noninteractive
+      v-tooltip.hover.d1000.noninteractive
       class="datetime"
       :title="datetimeTooltipText"
     >
@@ -33,7 +33,7 @@
     </span>
     <div
       v-if="phenom.type === 'event'"
-      v-b-tooltip.hover.d1000.noninteractive
+      v-tooltip.hover.d1000.noninteractive
       class="datetime"
       :title="datetimeTooltipText"
     >
@@ -43,7 +43,7 @@
     <!-- eslint formatting messes with message formatting by `white-space: pre-wrap` -->
     <div
       v-if="phenom.type === 'message'"
-      class="message-text border rounded shadow-sm"
+      class="message-text oz:[border:1px_solid_var(--MainBorderColor)]! oz:rounded-[.25rem]! oz:shadow-[0_.125rem_.25rem_rgb(0_0_0/.075)]!"
     >
       {{ messageText }}
     </div>
@@ -52,7 +52,7 @@
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop } from 'vue-property-decorator'
+import { toNative, Vue, Component, Prop } from 'vue-facing-decorator'
 import moment, { Moment } from 'moment'
 import Avatar from '@/components/Avatar.vue'
 import { IRowPhenom } from '@/components/views/Timeline.vue'
@@ -73,10 +73,10 @@ export interface IPhenom<PhenomT> {
 // almost like "event" basically, but "event" is too overused for other things.
 // Also Trello uses this name for same thing in code.
 @Component({ components: { Avatar } })
-export default class Phenom extends Vue {
+export class Phenom extends Vue {
   @Prop({ type: Object, required: true }) phenom!: IPhenom<IRowPhenom>
 
-  private get datetimeText() {
+  get datetimeText() {
     const datetime = this.phenom.datetime
     const current = moment()
     const isCurrentDay = datetime.isSame(current, 'day')
@@ -90,22 +90,24 @@ export default class Phenom extends Vue {
     }
   }
 
-  private get datetimeTooltipText() {
+  get datetimeTooltipText() {
     return this.phenom.datetime
       .local()
       .format(this.$t('format', { year: ' YYYY' }).toString())
   }
 
-  private get messageText() {
+  get messageText() {
     return this.phenom.phenom.columns
       .map((row: any) => row.valueText)
       .join('\n')
   }
 
-  private get eventText() {
+  get eventText() {
     return this.phenom.phenom.columns.map((row: any) => row.valueText).join(' ')
   }
 }
+
+export default toNative(Phenom)
 </script>
 
 <style lang="scss" scoped>

@@ -1,0 +1,536 @@
+@use 'sass:color';
+
+$ui-colors:
+  primary #007bff #fff,
+  secondary #6c757d #fff,
+  success #28a745 #fff,
+  warning #ffc107 #212529,
+  danger #dc3545 #fff,
+  info #17a2b8 #fff,
+  light #f8f9fa #212529,
+  dark #343a40 #fff;
+
+@mixin control-size($padding-block, $padding-inline, $font-size, $radius) {
+  --ui-control-padding-block: #{$padding-block};
+  --ui-control-padding-inline: #{$padding-inline};
+  --ui-control-font-size: #{$font-size};
+  --ui-control-radius: #{$radius};
+}
+
+.ui-button,
+.ui-input,
+.ui-select,
+.ui-input-text {
+  border: 1px solid var(--cell-borderColor, var(--MainBorderColor, #ced4da));
+  border-radius: var(--ui-control-radius, 0.25rem);
+  padding: var(--ui-control-padding-block, 0.375rem)
+    var(--ui-control-padding-inline, 0.75rem);
+  font-size: var(--ui-control-font-size, 1rem);
+  line-height: 1.5;
+}
+
+.ui-button--sm,
+.ui-input--sm,
+.ui-select--sm,
+.ui-input-group--sm > :is(.ui-input, .ui-select),
+.ui-input-group--sm
+  > :is(.ui-input-append, .ui-input-prepend)
+  > :is(.ui-button, .ui-input-text) {
+  @include control-size(0.25rem, 0.5rem, 0.875rem, 0.2rem);
+}
+
+.ui-button--lg,
+.ui-input--lg,
+.ui-select--lg,
+.ui-input-group--lg > :is(.ui-input, .ui-select),
+.ui-input-group--lg
+  > :is(.ui-input-append, .ui-input-prepend)
+  > :is(.ui-button, .ui-input-text) {
+  @include control-size(0.5rem, 1rem, 1.25rem, 0.3rem);
+}
+
+.ui-button {
+  display: inline-block;
+  vertical-align: middle;
+  border-color: var(--ui-button-border, transparent);
+  background-color: var(--ui-button-fill, transparent);
+  color: var(--ui-button-text, inherit);
+  user-select: none;
+  text-align: center;
+
+  &:where(:enabled:not(.disabled)) {
+    cursor: pointer;
+  }
+
+  &:focus:where(:enabled:not(.disabled)) {
+    outline: 0;
+    box-shadow: var(--ui-button-focus-ring, 0 0 0 0.2rem rgb(0 123 255 / 50%));
+    border-color: var(
+      --ui-button-focus-border,
+      var(--ui-button-border, transparent)
+    );
+    background-color: var(
+      --ui-button-focus-fill,
+      var(--ui-button-fill, transparent)
+    );
+  }
+
+  &:hover:where(:enabled:not(.disabled)) {
+    border-color: var(
+      --ui-button-hover-border,
+      var(--ui-button-border, transparent)
+    );
+    background-color: var(
+      --ui-button-hover-fill,
+      var(--ui-button-fill, transparent)
+    );
+    color: var(--ui-button-hover-text, var(--ui-button-text, inherit));
+  }
+
+  &:active:where(:enabled:not(.disabled)) {
+    border-color: var(
+      --ui-button-pressed-border,
+      var(--ui-button-border, transparent)
+    );
+    background-color: var(
+      --ui-button-pressed-fill,
+      var(--ui-button-fill, transparent)
+    );
+    color: var(--ui-button-hover-text, var(--ui-button-text, inherit));
+  }
+
+  &:is(:disabled, .disabled) {
+    opacity: 0.65;
+    cursor: default;
+  }
+}
+
+.ui-button--block {
+  display: block;
+  width: 100%;
+
+  & + & {
+    margin-block-start: 0.5rem;
+  }
+}
+
+@each $name, $background, $foreground in $ui-colors {
+  .ui-button--#{$name},
+  .ui-button--outline-#{$name},
+  .ui-badge--#{$name},
+  .ui-alert--#{$name} {
+    --ui-variant-color: var(--#{$name}, #{$background});
+    --ui-variant-foreground: #{$foreground};
+  }
+
+  .ui-button--#{$name} {
+    --ui-button-border: var(--ui-variant-color);
+    --ui-button-fill: var(--ui-variant-color);
+    --ui-button-text: var(--ui-variant-foreground);
+    --ui-button-hover-fill: #{color.adjust($background, $lightness: -7.5%)};
+    --ui-button-hover-border: #{color.adjust($background, $lightness: -10%)};
+    --ui-button-focus-fill: var(--ui-button-hover-fill);
+    --ui-button-focus-border: var(--ui-button-hover-border);
+    --ui-button-pressed-fill: var(--ui-button-hover-border);
+    --ui-button-pressed-border: #{color.adjust(
+        $background,
+        $lightness: -12.5%
+      )};
+    --ui-button-focus-ring: 0
+      0
+      0
+      0.2rem
+      #{color.change(
+        color.mix($foreground, $background, $weight: 15%),
+        $alpha: 0.5
+      )};
+  }
+
+  .ui-button--outline-#{$name} {
+    --ui-button-border: var(--ui-variant-color);
+    --ui-button-text: var(--ui-variant-color);
+    --ui-button-hover-fill: var(--ui-variant-color);
+    --ui-button-hover-text: var(--ui-variant-foreground);
+    --ui-button-pressed-fill: var(--ui-variant-color);
+    --ui-button-focus-ring: 0
+      0
+      0
+      0.2rem
+      color-mix(in srgb, var(--ui-variant-color), transparent 50%);
+  }
+}
+
+.ui-input,
+.ui-select {
+  display: block;
+  transition:
+    border-color 0.15s ease-in-out,
+    box-shadow 0.15s ease-in-out;
+  background-color: var(--ui-input-fill, #fff);
+  width: 100%;
+  height: calc(1.5em + 2 * var(--ui-control-padding-block, 0.375rem) + 2px);
+  color: var(--cell-foregroundColor, var(--MainTextColor, #495057));
+
+  &:where(:focus) {
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgb(0 123 255 / 25%);
+    border-color: var(--FocusBorderColor, #80bdff);
+  }
+
+  &:where(:disabled) {
+    opacity: 1;
+    background-color: var(--ui-input-disabled-fill, #e9ecef);
+  }
+}
+
+textarea.ui-input {
+  height: auto;
+  resize: vertical;
+}
+
+.ui-input[readonly] {
+  background-color: var(--ui-input-disabled-fill, #e9ecef);
+}
+
+.ui-input::placeholder {
+  opacity: 1;
+  color: var(--cell-foregroundDarkerColor, #6c757d);
+}
+
+.ui-select {
+  display: inline-block;
+  vertical-align: middle;
+  appearance: none;
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%224%22 height=%225%22 viewBox=%220 0 4 5%22%3E%3Cpath fill=%22%23343a40%22 d=%22M2 0 0 2h4zm0 5 2-2H0z%22/%3E%3C/svg%3E');
+  background-position: right var(--ui-control-padding-inline, 0.75rem) center;
+  background-size: 8px 10px;
+  background-repeat: no-repeat;
+  padding-inline-end: calc(var(--ui-control-padding-inline, 0.75rem) + 1rem);
+
+  &:disabled {
+    color: var(--cell-foregroundDarkerColor, #6c757d);
+  }
+}
+
+.ui-input-group {
+  display: flex;
+  position: relative;
+  flex-wrap: wrap;
+  align-items: stretch;
+  width: 100%;
+
+  > :is(.ui-input, .ui-select) {
+    position: relative;
+    flex: 1 1 auto;
+    margin-block-end: 0;
+    width: 1%;
+    min-width: 0;
+
+    &:focus {
+      z-index: 3;
+    }
+  }
+
+  > :is(.ui-input, .ui-select):not(:first-child),
+  > :is(.ui-input-append, .ui-input-prepend):not(:first-child)
+    > :is(.ui-button, .ui-input-text),
+  > :is(.ui-input-append, .ui-input-prepend)
+    > :is(.ui-button, .ui-input-text):not(:first-child) {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  > :is(.ui-input, .ui-select):not(:last-child),
+  > :is(.ui-input-append, .ui-input-prepend):not(:last-child)
+    > :is(.ui-button, .ui-input-text),
+  > :is(.ui-input-append, .ui-input-prepend)
+    > :is(.ui-button, .ui-input-text):not(:last-child) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+.ui-input-append,
+.ui-input-prepend {
+  display: flex;
+
+  > .ui-button {
+    position: relative;
+    z-index: 2;
+
+    &:focus {
+      z-index: 3;
+    }
+  }
+
+  > :is(.ui-button, .ui-input-text) + :is(.ui-button, .ui-input-text) {
+    margin-inline-start: -1px;
+  }
+}
+
+.ui-input-append {
+  margin-inline-start: -1px;
+}
+
+.ui-input-prepend {
+  margin-inline-end: -1px;
+}
+
+.ui-input-text {
+  display: flex;
+  align-items: center;
+  margin-block-end: 0;
+  background-color: var(--ui-input-addon-fill, #e9ecef);
+  color: var(--cell-foregroundColor, var(--MainTextColor, #495057));
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ui-form--inline {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+}
+
+.ui-field-group {
+  margin-block-end: 1rem;
+}
+
+.ui-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+}
+
+.ui-checkbox-label {
+  margin-block-end: 0;
+}
+
+.ui-checkbox-input {
+  display: grid;
+  flex: none;
+  place-content: center;
+  appearance: none;
+  margin-block-start: 0.25rem;
+  border: 1px solid #adb5bd;
+  border-radius: 0.25rem;
+  background-color: var(--ui-input-fill, #fff);
+  width: 1rem;
+  height: 1rem;
+
+  &:checked {
+    border-color: var(--primary, #007bff);
+    background-color: var(--primary, #007bff);
+
+    &::after {
+      clip-path: polygon(4% 50%, 20% 34%, 40% 55%, 80% 15%, 97% 32%, 40% 88%);
+      background-color: #fff;
+      width: 0.65rem;
+      height: 0.65rem;
+      content: '';
+    }
+  }
+
+  &:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgb(0 123 255 / 25%);
+    border-color: var(--FocusBorderColor, #80bdff);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+
+    + .ui-checkbox-label {
+      color: var(--cell-foregroundDarkerColor, #6c757d);
+    }
+  }
+}
+
+.ui-file-input {
+  display: block;
+  width: 100%;
+}
+
+.ui-list {
+  display: flex;
+  flex-direction: column;
+  margin-block-end: 0;
+  padding-inline-start: 0;
+}
+
+.ui-list-item {
+  display: block;
+  position: relative;
+  border: 1px solid var(--default-borderColor, #dee2e6);
+  background: var(--default-backgroundColor, #fff);
+  padding: 0.75rem 1.25rem;
+  color: var(--default-foregroundColor, #212529);
+
+  &:first-child {
+    border-start-start-radius: 0.25rem;
+    border-start-end-radius: 0.25rem;
+  }
+
+  &:last-child {
+    border-end-start-radius: 0.25rem;
+    border-end-end-radius: 0.25rem;
+  }
+
+  & + & {
+    border-block-start-width: 0;
+  }
+
+  &:disabled {
+    color: var(--default-foregroundDarkerColor, #6c757d);
+  }
+}
+
+.ui-list-item--action {
+  width: 100%;
+  text-align: inherit;
+
+  &:is(:hover, :focus-visible):enabled {
+    z-index: 1;
+  }
+}
+
+.ui-badge {
+  display: inline-block;
+  vertical-align: baseline;
+  border-radius: 0.25rem;
+  background-color: var(--ui-variant-color, #6c757d);
+  padding: 0.25em 0.4em;
+  color: var(--ui-variant-foreground, #fff);
+  font-weight: 700;
+  font-size: 75%;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.ui-badge--pill {
+  border-radius: 50rem;
+  padding-inline: 0.6em;
+}
+
+.ui-alert {
+  position: relative;
+  margin-block-end: 1rem;
+  border: 1px solid
+    color-mix(in srgb, var(--ui-variant-color, #17a2b8) 28%, white);
+  border-radius: 0.25rem;
+  background-color: color-mix(
+    in srgb,
+    var(--ui-variant-color, #17a2b8) 20%,
+    white
+  );
+  padding: 0.75rem 1.25rem;
+  color: color-mix(in srgb, var(--ui-variant-color, #17a2b8) 52%, black);
+}
+
+.ui-alert--dismissible {
+  padding-inline-end: 4rem;
+}
+
+.ui-alert-close {
+  position: absolute;
+  opacity: 0.5;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  padding: 0.75rem 1.25rem;
+  color: inherit;
+  font-weight: 700;
+  font-size: 1.5rem;
+  line-height: 1;
+  text-shadow: 0 1px 0 #fff;
+
+  &:is(:hover, :focus-visible) {
+    opacity: 0.75;
+  }
+}
+
+.ui-spinner {
+  display: inline-block;
+  vertical-align: -0.125em;
+  animation: ui-spinner-rotate 0.75s linear infinite;
+  border: 0.25em solid currentcolor;
+  border-radius: 50%;
+  border-inline-end-color: transparent;
+  width: 2rem;
+  height: 2rem;
+}
+
+.ui-spinner--sm {
+  border-width: 0.2em;
+  width: 1rem;
+  height: 1rem;
+}
+
+@keyframes ui-spinner-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner {
+    animation-duration: 1.5s;
+  }
+}
+
+.ui-skeleton {
+  position: relative;
+  border-radius: 0.25rem;
+  background-color: var(--default-backgroundDarker1Color, #e9ecef);
+  overflow: hidden;
+}
+
+.ui-skeleton--input {
+  height: calc(1.5em + 0.75rem + 2px);
+}
+
+.ui-skeleton--wave::after {
+  position: absolute;
+  transform: translateX(-100%);
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--default-backgroundDarker2Color, #dee2e6),
+    transparent
+  );
+  content: '';
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-skeleton--wave::after {
+    animation: ui-skeleton-wave 1.6s ease-out infinite;
+  }
+}
+
+@keyframes ui-skeleton-wave {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.ui-overlay-backdrop {
+  background-color: var(--light, #f8f9fa);
+}
+
+.ui-overlay-backdrop--dark {
+  background-color: var(--dark, #343a40);
+}
+
+.ui-overlay-backdrop--rounded-sm {
+  border-radius: 0.2rem;
+}
+
+.ui-button:active:focus:not(.disabled) {
+  box-shadow: var(--ui-button-focus-ring, 0 0 0 0.2rem rgb(0 123 255 / 50%));
+}

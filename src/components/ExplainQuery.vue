@@ -38,43 +38,43 @@
     <p>
       <label>
         {{ $t('schema_name') }}:
-        <input v-model="schema" :placeholder="$tc('schema_name')" />
+        <input v-model="schema" :placeholder="$t('schema_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('view_name') }}:
-        <input v-model="view" :placeholder="$tc('view_name')" />
+        <input v-model="view" :placeholder="$t('view_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('user_name') }}:
-        <input v-model="userName" :placeholder="$tc('user_name')" />
+        <input v-model="userName" :placeholder="$t('user_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('role_schema') }}:
-        <input v-model="roleSchema" :placeholder="$tc('role_schema')" />
+        <input v-model="roleSchema" :placeholder="$t('role_schema')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('role_name') }}:
-        <input v-model="roleName" :placeholder="$tc('role_name')" />
+        <input v-model="roleName" :placeholder="$t('role_name')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('arguments') }}:
-        <input v-model="rawArguments" :placeholder="$tc('arguments')" />
+        <input v-model="rawArguments" :placeholder="$t('arguments')" />
       </label>
     </p>
     <p>
       <label>
         {{ $t('limit') }}:
-        <input v-model="limit" :placeholder="$tc('limit')" />
+        <input v-model="limit" :placeholder="$t('limit')" />
       </label>
     </p>
     <p>
@@ -123,8 +123,7 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue } from 'vue-property-decorator'
-import { Action } from 'vuex-class'
+import { toNative, Component, Vue } from 'vue-facing-decorator'
 import {
   IEntityRef,
   IUserViewRef,
@@ -133,11 +132,12 @@ import {
   ArgumentName,
   IQueryChunk,
 } from '@ozma-io/ozmadb-js/client'
+import { Action } from '@/state/decorators'
 
 import type { ICallApi } from '@/state/auth'
 
 @Component
-export default class ExplainQuery extends Vue {
+export class ExplainQuery extends Vue {
   @Action('callApi') callApi!: ICallApi
 
   schema = ''
@@ -214,6 +214,8 @@ export default class ExplainQuery extends Vue {
     }
   }
 }
+
+export default toNative(ExplainQuery)
 </script>
 
 <style scoped>

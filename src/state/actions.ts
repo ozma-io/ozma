@@ -1,8 +1,9 @@
 import { Store } from 'vuex'
 import FunDBAPI, { IActionRef, IActionResult } from '@ozma-io/ozmadb-js/client'
 
+import { toast } from '@/components/ui/overlays/services'
 import { findErrorUserData } from '@/api'
-import { app, eventBus } from '@/main'
+import { eventBus } from '@/eventBus'
 import { i18n } from '@/modules'
 import { ISubmitResult } from '@/state/staging_changes'
 
@@ -40,6 +41,24 @@ export const saveAndRunAction = async (
               },
               { root: true },
             )
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const finishInfo = (ret as any)?.finishInfo as
+              | { status: string; message?: string }
+              | undefined
+            if (finishInfo) {
+              const { status, message } = finishInfo
+              const toastBody = message ?? i18n.t(`action_finish_${status}`)
+              /* Only errors are worth pinning: a warning that never hides
+                 outlives the screen it was raised on and later reads as a
+                 problem of whatever screen the user has moved to. */
+              toast(toastBody, {
+                title: i18n.t(`action_finish_${status}`),
+                toastClass: `finish-toast finish-toast--${status}`,
+                solid: true,
+                noAutoHide: status === 'error',
+                autoHideDelay: status === 'warning' ? 15000 : undefined,
+              })
+            }
           } catch (e) {
             if (!(e instanceof Error)) {
               throw e
@@ -54,8 +73,8 @@ export const saveAndRunAction = async (
             ) {
               eventBus.emit('show-readonly-demo-modal')
             } else {
-              app.$bvToast.toast(dirtyHackGetErrorMessage(e), {
-                title: i18n.tc('exception_in_action'),
+              toast(dirtyHackGetErrorMessage(e), {
+                title: i18n.t('exception_in_action'),
                 variant: 'danger',
                 solid: true,
                 noAutoHide: true,

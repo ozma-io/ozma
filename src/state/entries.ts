@@ -10,10 +10,9 @@ import FunDBAPI, {
   IEntriesRequestOpts,
   ValueType,
 } from '@ozma-io/ozmadb-js/client'
-import Vue from 'vue'
-import R from 'ramda'
+import * as R from 'ramda'
 
-import { app } from '@/main'
+import { toast } from '@/components/ui/overlays/services'
 import {
   IRef,
   NeverError,
@@ -323,15 +322,15 @@ export class PartialEntries {
   }
 
   updatePendingSingleEntry(id: number, pending: Promise<Entries> | null) {
-    void Vue.set(this.pendingSingleEntries, id, pending)
+    this.pendingSingleEntries[id] = pending
   }
 
   removePendingSingleEntry(id: number) {
-    Vue.delete(this.pendingSingleEntries, id)
+    delete this.pendingSingleEntries[id]
   }
 
   addSingleEntry(id: number, main: string) {
-    Vue.set(this.entries, id, main)
+    this.entries[id] = main
   }
 
   addEntries(entries: Entries) {
@@ -711,9 +710,9 @@ const fetchEntriesByOptionsViewByIds = async (
 }
 
 const showNotFoundIdsError = (notFoundIds: number[]) => {
-  const message = `${i18n.tc('not_found')}: ${notFoundIds}`
-  app.$bvToast.toast(message, {
-    title: i18n.tc('not_all_values_found_in_options'),
+  const message = `${i18n.t('not_found')}: ${notFoundIds}`
+  toast(message, {
+    title: i18n.t('not_all_values_found_in_options'),
     variant: 'danger',
     solid: true,
   })

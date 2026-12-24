@@ -1,5 +1,4 @@
 import { Module } from 'vuex'
-import Vue from 'vue'
 
 export type ErrorKey = string
 
@@ -19,13 +18,13 @@ const errorsModule: Module<IErrorsState, {}> = {
       state.errors = {}
     },
     setError: (state, { key, error }: { key: ErrorKey; error: string }) => {
-      Vue.set(state.errors, key, [error])
+      state.errors[key] = [error]
     },
     pushError: (state, { key, error }: { key: ErrorKey; error: string }) => {
       let errors = state.errors[key]
       if (errors === undefined) {
         errors = []
-        Vue.set(state.errors, key, errors)
+        state.errors[key] = errors
       }
       errors.push(error)
     },
@@ -37,7 +36,7 @@ const errorsModule: Module<IErrorsState, {}> = {
       errors.splice(index, 1)
     },
     resetErrors: (state, key: ErrorKey) => {
-      Vue.delete(state.errors, key)
+      delete state.errors[key]
     },
     setSilent: (state, silent: boolean) => {
       state.silent = silent

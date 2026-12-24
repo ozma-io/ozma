@@ -23,87 +23,112 @@
 
 // TODO: popper closes when "Clear" button in multiselect clicked.
 <template>
-  <fragment>
-    <!-- eslint-disable vue/v-on-event-hyphenation -->
-    <popper
-      v-if="button"
-      ref="popup"
-      trigger="clickToOpen"
-      :visible-arrow="false"
-      :options="{
-        placement: 'bottom-end',
-        positionFixed: true,
-        modifiers: {
-          offset: { offset: '0, 10' },
-          preventOverflow: { enabled: true, boundariesElement: 'viewport' },
-          hide: { enabled: true },
-          computeStyle: {
-            // GPU Acceleration breaks inner modals we use for selects on small devices.
-            gpuAcceleration: false,
-          },
+  <!-- eslint-disable vue/v-on-event-hyphenation -->
+  <popper
+    v-if="button"
+    ref="popup"
+    trigger="clickToOpen"
+    transition="ozma-popover"
+    enter-active-class="ozma-popover-enter-active"
+    leave-active-class="ozma-popover-leave-active"
+    :visible-arrow="false"
+    :options="{
+      placement: 'bottom-end',
+      positionFixed: true,
+      modifiers: {
+        offset: { offset: '0, 10' },
+        preventOverflow: { enabled: true, boundariesElement: 'viewport' },
+        hide: { enabled: true },
+        computeStyle: {
+          // GPU Acceleration breaks inner modals we use for selects on small devices.
+          gpuAcceleration: false,
         },
-      }"
-      :disabled="!visible"
-      :force-show="visible"
-      @documentClick="visible = false"
+      },
+    }"
+    :disabled="!visible"
+    :force-show="visible"
+    @document-click="onPopupDocumentClick"
+    @escape="visible = false"
+  >
+    <div
+      class="popper"
+      :class="
+        editorial
+          ? 'editorial-argument-popper'
+          : 'oz:shadow-[0_.5rem_1rem_rgb(0_0_0/.15)]!'
+      "
     >
-      <div class="popper shadow">
-        <div
-          class="arguments-editor"
-          @keyup.enter="apply"
-          @keyup.escape="updatedArguments = {}"
-        >
-          <b-container fluid>
-            <b-row class="no-gutters">
-              <b-col v-for="argument in args" :key="argument.name" cols="12">
-                <FormControl
-                  :value="currentArguments?.[argument.name] ?? null"
-                  :is-nullable="argument.isOptional"
-                  :field-type="argument.fieldType"
-                  :type="argument.valueType"
-                  :attributes="argument.attributes"
-                  :attribute-mappings="argument.attributeMappings"
-                  :caption="argument.caption"
-                  compact-mode
-                  :home-schema="userView.homeSchema"
-                  :level="0"
-                  @update="updateArgument(argument, $event)"
-                />
-              </b-col>
-            </b-row>
-          </b-container>
+      <div
+        class="arguments-editor"
+        @keyup.enter="apply"
+        @keyup.escape="updatedArguments = {}"
+      >
+        <UiContainer fluid>
+          <UiRow class="layout-row--flush">
+            <UiCol v-for="argument in args" :key="argument.name" cols="12">
+              <FormControl
+                :value="currentArguments?.[argument.name] ?? null"
+                :is-nullable="argument.isOptional"
+                :field-type="argument.fieldType"
+                :type="argument.valueType"
+                :attributes="argument.attributes"
+                :attribute-mappings="argument.attributeMappings"
+                :caption="argument.caption"
+                compact-mode
+                :home-schema="userView.homeSchema"
+                :level="0"
+                @update="updateArgument(argument, $event)"
+              />
+            </UiCol>
+          </UiRow>
+        </UiContainer>
 
-          <div v-if="!autoApply" class="footer">
-            <b-button
-              block
-              variant="primary"
-              class="apply-button"
-              @click="apply"
-            >
-              {{ $t('apply') }}
-            </b-button>
-          </div>
+        <div v-if="!autoApply || canReset" class="footer">
+          <UiButton
+            v-if="canReset"
+            block
+            variant="outline-secondary"
+            class="apply-button"
+            @click="resetToInitial"
+          >
+            {{ $t('reset') }}
+          </UiButton>
+          <UiButton
+            v-if="!autoApply"
+            block
+            variant="primary"
+            class="apply-button"
+            @click="apply"
+          >
+            {{ $t('apply') }}
+          </UiButton>
         </div>
       </div>
-      <!-- eslint-disable vue/no-deprecated-slot-attribute -->
-      <ButtonItem slot="reference" class="filters-button" :button="button" />
-    </popper>
-  </fragment>
+    </div>
+    <template #reference>
+      <ButtonItem class="filters-button" :button="button" />
+    </template>
+  </popper>
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop, Watch } from 'vue-property-decorator'
-import Popper from 'vue-popperjs'
+import { toNative, Vue, Component, Prop, Watch } from 'vue-facing-decorator'
 import { Debounce } from 'vue-debounce-decorator'
-import { namespace } from 'vuex-class'
-
 import {
   ArgumentName,
   AttributesMap,
   FieldType,
   ValueType,
 } from '@ozma-io/ozmadb-js/client'
-import { deserializeValueFunction, fieldToValueType } from '@/values'
+import { namespace } from '@/state/decorators'
+
+import Popper from '@/components/common/OzmaPopper.vue'
+import { formModes } from '@/components/views/form/form_modes'
+import {
+  deserializeValueFunction,
+  fieldToValueType,
+  valueEquals,
+} from '@/values'
 import FormControl from '@/components/FormControl.vue'
 import type {
   ConvertedBoundAttributesMap,
@@ -133,21 +158,48 @@ export interface IApplyArgumentsParams {
 export interface IArgumentEditorProps {
   userView: ICombinedUserViewAny
   applyArguments: (params: IApplyArgumentsParams) => void
+  // Serialised args from the moment this user view was first opened.
+  // `null` disables the Reset button.
+  initialArgumentsSnapshot?: Record<ArgumentName, unknown> | null
 }
 
 const settings = namespace('settings')
 
 @Component({ components: { FormControl, ButtonItem, Popper } })
-export default class ArgumentEditor extends Vue {
+export class ArgumentEditor extends Vue {
   @Prop({ type: Object, required: true }) userView!: ICombinedUserViewAny
   @Prop({ type: Function, required: true }) applyArguments!: (
     params: IApplyArgumentsParams,
   ) => void
+  @Prop({ default: null }) initialArgumentsSnapshot!: Record<
+    ArgumentName,
+    unknown
+  > | null
+  @Prop({ type: Boolean, default: false }) editorial!: boolean
 
   @settings.Getter('developmentModeEnabled') developmentModeEnabled!: boolean
 
-  private visible = false
-  private updatedArguments: Record<ArgumentName, unknown> = {}
+  visible = false
+  updatedArguments: Record<ArgumentName, unknown> = {}
+
+  onPopupDocumentClick(_popup: unknown, event?: MouseEvent) {
+    if (this.isClickInsideCalendar(event)) {
+      return
+    }
+
+    this.visible = false
+  }
+
+  private isClickInsideCalendar(event?: MouseEvent): boolean {
+    const target = event?.target
+    if (!(target instanceof Node)) {
+      return false
+    }
+
+    return Array.from(document.querySelectorAll('.calendar-popper')).some(
+      (el) => el.contains(target),
+    )
+  }
 
   @Watch('userView')
   propsChanged() {
@@ -206,18 +258,21 @@ export default class ArgumentEditor extends Vue {
     }
   }
 
-  private get button(): Button | null {
+  get button(): Button | null {
+    const visibleArgsCount = this.args.length
+    if (visibleArgsCount === 0) {
+      return null
+    }
     if (
       this.userView.attributes['show_argument_editor'] ||
       this.userView.attributes['show_argument_button'] ||
-      (this.developmentModeEnabled &&
-        Object.keys(this.userView.argumentsMap).length > 0)
+      this.developmentModeEnabled
     ) {
       return {
         // TODO: Add 'expand' icon on the right to match design from Figma.
         type: 'callback',
         variant: outlinedInterfaceButtonVariant,
-        icon: 'filter_list',
+        icon: 'tune',
         caption: this.$t('filters').toString(),
         tooltip: '',
         callback: () => {
@@ -238,29 +293,93 @@ export default class ArgumentEditor extends Vue {
     })
   }
 
+  // Args from `initialArguments` snapshot, deserialised the same way as
+  // `defaultArguments` and `initialArguments` getters above.
+  get initialSnapshotArguments() {
+    if (
+      this.initialArgumentsSnapshot === null ||
+      this.defaultArguments === null
+    ) {
+      return null
+    }
+    const snapshot: Record<string, unknown> = { ...this.defaultArguments }
+    for (const argInfo of this.userView.info.arguments) {
+      const rawValue = this.initialArgumentsSnapshot[argInfo.name]
+      if (rawValue === undefined) continue
+      const convertFunc = deserializeValueFunction(
+        fieldToValueType(argInfo.argType),
+      )
+      snapshot[argInfo.name] =
+        rawValue && convertFunc ? convertFunc(rawValue) : rawValue
+    }
+    return snapshot
+  }
+
+  get canReset() {
+    if (
+      this.initialSnapshotArguments === null ||
+      this.currentArguments === null
+    ) {
+      return false
+    }
+    return !this.argsEqual(this.currentArguments, this.initialSnapshotArguments)
+  }
+
+  private argsEqual(
+    a: Record<string, unknown>,
+    b: Record<string, unknown>,
+  ): boolean {
+    const formModeArgument = formModes(this.userView)?.argument
+    for (const argInfo of this.userView.info.arguments) {
+      if (argInfo.name === formModeArgument) continue
+      const valueType = fieldToValueType(argInfo.argType)
+      if (!valueEquals(valueType, a[argInfo.name], b[argInfo.name])) {
+        return false
+      }
+    }
+    return true
+  }
+
+  resetToInitial() {
+    if (this.initialSnapshotArguments === null) return
+    // Override every visible argument explicitly so currentArguments
+    // recomputes to the snapshot.
+    const formModeArgument = formModes(this.userView)?.argument
+    this.updatedArguments = { ...this.initialSnapshotArguments }
+    if (formModeArgument) delete this.updatedArguments[formModeArgument]
+    if (this.autoApply) {
+      this.debouncedApply()
+    }
+  }
+
   @Debounce(500)
   private debouncedApply() {
     this.apply()
   }
 
-  private get autoApply() {
+  get autoApply() {
     return (
       this.userView.attributes['confirm_argument_changes'] === undefined ||
       !this.userView.attributes['confirm_argument_changes']
     )
   }
 
-  private updateArgument(argument: IArgumentInfo, rawValue: unknown) {
-    Vue.set(this.updatedArguments, argument.name, rawValue)
+  updateArgument(argument: IArgumentInfo, rawValue: unknown) {
+    this.updatedArguments[argument.name] = rawValue
 
     if (this.autoApply) {
       this.debouncedApply()
     }
   }
 
-  private get args(): IArgumentInfo[] {
-    return this.userView.info.arguments.map((parameter) => {
+  get args(): IArgumentInfo[] {
+    const formModeArgument = formModes(this.userView)?.argument
+    return mapMaybe((parameter) => {
+      if (parameter.name === formModeArgument) return undefined
       const attributes = this.userView.argumentAttributes[parameter.name] ?? {}
+      if (attributes['visible'] === false) {
+        return undefined
+      }
       const attributeMappings =
         this.userView.argumentAttributeMappings[parameter.name] ?? {}
       const caption = rawToUserString(attributes['caption']) ?? parameter.name
@@ -278,9 +397,11 @@ export default class ArgumentEditor extends Vue {
         attributes,
         attributeMappings,
       }
-    })
+    }, this.userView.info.arguments)
   }
 }
+
+export default toNative(ArgumentEditor)
 </script>
 
 <style lang="scss" scoped>
@@ -296,14 +417,12 @@ export default class ArgumentEditor extends Vue {
   max-height: 30rem;
   text-align: left;
 
-  .container-fluid {
+  .layout-container--fluid {
     padding: 1.25rem 0.5rem;
     overflow: auto;
 
-    ::v-deep .row > .col-12 {
-      &:not(:last-child) {
-        margin-bottom: 0.75rem;
-      }
+    :deep(.layout-row > .layout-col--12:not(:last-child)) {
+      margin-bottom: 0.75rem;
     }
   }
 }
@@ -316,7 +435,81 @@ export default class ArgumentEditor extends Vue {
   border-radius: 1rem;
 }
 
-.filters-modal ::v-deep > .vm--modal {
+.filters-modal > :deep(.vm--modal) {
   border-radius: 1.25rem;
+}
+
+.editorial-argument-popper.popper {
+  box-shadow: 0 12px 28px -8px rgb(0 0 0 / 20%) !important;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+  color: var(--text-primary);
+
+  .arguments-editor {
+    gap: 0;
+    width: min(30rem, calc(100vw - 24px));
+    max-height: min(65dvh, 30rem);
+  }
+
+  .layout-container--fluid {
+    padding: 12px;
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+
+  .layout-container--fluid
+    :deep(.layout-row > .layout-col--12:not(:last-child)) {
+    margin-bottom: 8px;
+  }
+
+  :deep(.input_container .border-label) {
+    top: auto;
+    z-index: auto;
+    margin: 0 0 4px;
+    background: transparent;
+    padding: 0;
+    max-width: 100%;
+    color: var(--text-secondary);
+    font-weight: 500;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  :deep(.input-slot) {
+    border-radius: var(--radius-input);
+  }
+
+  :deep(.input-slot :is(.ui-input, .select-container, .focus-entire)) {
+    box-shadow: none !important;
+    border-color: var(--border-subtle) !important;
+    border-radius: var(--radius-input) !important;
+    background: var(--surface-inset) !important;
+    min-height: 32px;
+    color: var(--text-primary);
+    font-size: 13px;
+
+    &:is(:focus, :focus-within) {
+      border-color: var(--border-focus) !important;
+    }
+  }
+
+  .footer {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: end;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--border-subtle);
+    padding: 8px 12px;
+  }
+
+  .apply-button {
+    margin: 0;
+    border-radius: var(--radius-button);
+    width: auto;
+    min-height: 32px;
+    font-size: 12.5px;
+  }
 }
 </style>

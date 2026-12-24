@@ -5,15 +5,17 @@
 </template>
 
 <script lang="ts">
-import R from 'ramda'
-import { Vue, Component, Prop } from 'vue-property-decorator'
+import * as R from 'ramda'
+import { toNative, Vue, Component, Prop } from 'vue-facing-decorator'
 
 @Component
-export default class MenuHeading extends Vue {
+export class MenuHeading extends Vue {
   @Prop({ type: Number, default: 1 }) level!: number
 
-  private get headingLevel(): number {
+  get headingLevel(): number {
     return R.clamp(1, 6, this.level + 1)
   }
 }
+
+export default toNative(MenuHeading)
 </script>

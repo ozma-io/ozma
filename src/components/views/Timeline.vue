@@ -21,42 +21,45 @@
 <template>
   <div class="timeline-background">
     <Errorbox v-if="errors" :message="errors" />
-    <fragment v-else>
+    <template v-else>
       <div v-if="messageIndex" class="input-container">
-        <b-input-group>
-          <b-textarea
+        <UiInputGroup>
+          <UiTextarea
             v-model="message"
             class="cell-variant cell-local-variant textarea"
             @keypress.ctrl.enter.stop="sendMessage"
           />
-          <b-input-group-append>
-            <b-button
+          <UiInputAppend>
+            <UiButton
               variant="primary"
               :disabled="message.length === 0"
               @click="sendMessage"
             >
               {{ $t('send') }}
-            </b-button>
-          </b-input-group-append>
-        </b-input-group>
+            </UiButton>
+          </UiInputAppend>
+        </UiInputGroup>
       </div>
 
       <transition-group tag="ul" class="timeline" name="fade-1">
         <Phenom v-for="phenom in phenoms" :key="phenom.key" :phenom="phenom" />
       </transition-group>
-    </fragment>
+    </template>
   </div>
 </template>
 
 <script lang="ts">
-import { Component } from 'vue-property-decorator'
-import { mixins } from 'vue-class-component'
+import { toNative, Component } from 'vue-facing-decorator'
 import moment, { Moment } from 'moment'
-import { namespace } from 'vuex-class'
+import { namespace } from '@/state/decorators'
 
 import { UserView } from '@/components'
 import Errorbox from '@/components/Errorbox.vue'
-import BaseUserView, { EmptyBaseUserView } from '@/components/BaseUserView'
+import BaseUserView, {
+  type IBaseValueExtra,
+  type IBaseRowExtra,
+  type IBaseViewExtra,
+} from '@/components/BaseUserView'
 import Phenom, {
   IPhenom,
   PhenomType,
@@ -92,18 +95,20 @@ const staging = namespace('staging')
 
 @UserView()
 @Component({ components: { Phenom, Errorbox } })
-export default class UserViewTimeline extends mixins<EmptyBaseUserView>(
-  BaseUserView,
-) {
+export class UserViewTimeline extends BaseUserView<
+  IBaseValueExtra,
+  IBaseRowExtra,
+  IBaseViewExtra
+> {
   @auth.State('current') currentAuth!: CurrentAuth | INoAuth | null
   @staging.Action('submit') submitChanges!: (_: {
     scope?: ScopeName
     preReload?: () => Promise<void>
     errorOnIncomplete?: boolean
   }) => Promise<ISubmitResult>
-  private message = ''
+  message = ''
 
-  private get phenoms() {
+  get phenoms() {
     const unsortedPhenoms = this.uv.mapVisibleRows(
       (row: IRowCommon, ref: RowRef) => this.makePhenom(row, ref),
     )
@@ -194,7 +199,7 @@ export default class UserViewTimeline extends mixins<EmptyBaseUserView>(
     return this.indexOfAttributedCoulmn('timeline_type')
   }
 
-  private get messageIndex() {
+  get messageIndex() {
     return this.indexOfAttributedCoulmn('timeline_message')
   }
   private get metadataIndexes() {
@@ -206,7 +211,7 @@ export default class UserViewTimeline extends mixins<EmptyBaseUserView>(
     return currentAuth?.username ?? currentAuth?.email ?? '<noname>'
   }
 
-  private async sendMessage() {
+  async sendMessage() {
     const mainEntity = this.uv.info.mainEntity
     if (!mainEntity || !mainEntity.forInsert) {
       throw new Error("View doesn't have a main entity to insert")
@@ -268,6 +273,8 @@ export default class UserViewTimeline extends mixins<EmptyBaseUserView>(
     return null
   }
 }
+
+export default toNative(UserViewTimeline)
 </script>
 
 <style lang="scss" scoped>

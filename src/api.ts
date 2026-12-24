@@ -1,4 +1,14 @@
 import {
+  __API_AUTH_URL__,
+  __API_URL__,
+  __AUTH_CLIENT_ID__,
+  __DEVELOPMENT_MODE__,
+  __DOCUMENT_GENERATOR_URL__,
+  __INSTANCE_NAME__,
+  __INVITES_SERVICE_URL__,
+} from 'virtual:ozma-config'
+
+import {
   OzmaDBError,
   IEntityRef,
   ClientApiError,

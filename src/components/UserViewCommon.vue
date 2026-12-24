@@ -6,6 +6,9 @@
             "export_to_csv": "Export to .csv",
             "import_from_csv": "Import from .csv",
             "selected_n_entries": "{n} out of {loaded} entries are selected",
+            "students_selected": "Selected: {n}",
+            "students_clear_selection": "Clear selection",
+            "students_export_selection": "Export",
             "remove_selected_rows": "Delete selected entries",
             "error": "Error",
             "help_button_caption": "Help page",
@@ -18,6 +21,9 @@
             "export_to_csv": "Экспорт в .csv",
             "import_from_csv": "Импорт из .csv",
             "selected_n_entries": "Выбрано {n} из {loaded} записей",
+            "students_selected": "Выбрано: {n}",
+            "students_clear_selection": "Снять выделение",
+            "students_export_selection": "Экспорт",
             "remove_selected_rows": "Удалить выбранные записи",
             "error": "Ошибка",
             "help_button_caption": "Справка",
@@ -30,6 +36,9 @@
             "export_to_csv": "Exportar a .csv",
             "import_from_csv": "Importar desde .csv",
             "selected_n_entries": "{n} de las entradas {cargadas} están seleccionadas",
+            "students_selected": "Seleccionadas: {n}",
+            "students_clear_selection": "Borrar selección",
+            "students_export_selection": "Exportar",
             "remove_selected_rows": "Eliminar las entradas seleccionadas",
             "error": "El error",
             "help_button_caption": "La página de ayuda",
@@ -40,9 +49,16 @@
 </i18n>
 
 <template>
-  <span>
+  <div :class="{ 'oz:shrink-0': useStudioSelectionBar }">
+    <StudioSelectionBar
+      v-if="useStudioSelectionBar"
+      :count="selectedLength"
+      :buttons="selectedSome ? editorialSelectionButtons : []"
+      @clear="$emit('clear-table-selection')"
+      @goto="$emit('goto', $event)"
+    />
     <SelectUserView
-      v-if="modalView"
+      v-if="modalView && modalReferenceField"
       :select-view="modalView"
       :entity="modalReferenceField.entity"
       autofocus
@@ -67,31 +83,11 @@
       text-input
       @select="selectFromScanner(barCodeColumnIndex, $event)"
     />
-
-    <transition name="fade-transform">
-      <div
-        v-if="selectedSome && selectionButtons.length !== 0"
-        class="selection-buttons-wrapper"
-      >
-        <div class="selection-buttons-label">
-          {{
-            $t('selected_n_entries', {
-              n: selectedLength,
-              loaded: loadedRowsCount,
-            })
-          }}
-        </div>
-        <div class="selection-buttons-panel">
-          <ButtonsPanel :buttons="selectionButtons" />
-        </div>
-      </div>
-    </transition>
-  </span>
+  </div>
 </template>
 
 <script lang="ts">
-import { Component, Watch } from 'vue-property-decorator'
-import { mixins } from 'vue-class-component'
+import { toNative, Component, Prop, Watch } from 'vue-facing-decorator'
 import {
   OzmaDBError,
   IEntity,
@@ -100,7 +96,8 @@ import {
   IInsertEntityOp,
   ITransaction,
 } from '@ozma-io/ozmadb-js/client'
-import { Action, namespace } from 'vuex-class'
+import { toast } from '@/components/ui/overlays/services'
+import { Action, namespace } from '@/state/decorators'
 
 import { AutoSaveLock } from '@/state/staging_changes'
 import {
@@ -114,7 +111,7 @@ import {
 } from '@/utils'
 import {
   defaultVariantAttribute,
-  bootstrapVariantAttribute,
+  themeVariantAttribute,
   interfaceButtonVariant,
 } from '@/utils_colors'
 import BaseUserView, {
@@ -142,10 +139,17 @@ import { EntityRef, IAttrToLinkOpts } from '@/links'
 import { deserializeParsedRows, serializeValue, valueFromRaw } from '@/values'
 
 import { fetchUserViewData } from '@/user_views/fetch'
-import { eventBus, IShowHelpModalArgs } from '@/main'
+import {
+  eventBus,
+  IShowHelpModalArgs,
+  ISelectionPanelContent,
+} from '@/eventBus'
 import { formatValue } from '@/user_views/format'
 import QRCodeScannerModal from '@/components/qrcode/QRCodeScannerModal.vue'
+import StudioSelectionBar from '@/components/views/StudioSelectionBar.vue'
 import type { ICallApi } from '@/state/auth'
+import type { IThemeRef } from '@/utils_colors'
+import { isEditorialStudio, isEditorialTheme } from '@/utils/glass2'
 
 interface IModalReferenceField {
   field: ValueRef
@@ -167,14 +171,19 @@ const settings = namespace('settings')
 const uvHelpPageKey = (ref: IEntityRef) => `uv_${ref.schema}.${ref.name}`
 
 @Component({
+  emits: ['clear-table-selection', 'goto', 'update:buttons'],
   components: {
     SelectUserView,
     QRCodeScannerModal,
+    StudioSelectionBar,
   },
 })
-export default class UserViewCommon extends mixins<
-  BaseUserView<IBaseValueExtra, IBaseRowExtra, IBaseViewExtra>
->(BaseUserView) {
+export class UserViewCommon extends BaseUserView<
+  IBaseValueExtra,
+  IBaseRowExtra,
+  IBaseViewExtra
+> {
+  @Prop({ type: Boolean, default: false }) tableView!: boolean
   @Action('callApi') callApi!: ICallApi
   @Action('reload') reload!: () => Promise<void>
   @staging.Action('addAutoSaveLock')
@@ -186,10 +195,14 @@ export default class UserViewCommon extends mixins<
     ref: IEntityRef,
   ) => Promise<IEntity>
   @settings.Getter('businessModeEnabled') businessModeEnabled!: boolean
+  @settings.State('currentThemeRef') currentThemeRef!: IThemeRef | null
 
   modalView: IQuery | null = null
   private showDeleteEntiesButton = false
   private autoSaveLock: AutoSaveLock | null = null
+  private readonly selectionPanelSourceId: symbol = Symbol(
+    'selectionPanelSourceId',
+  )
 
   get helpPageReference() {
     const helpRef = EntityRef.safeParse(this.uv.attributes['help_page'])
@@ -244,8 +257,13 @@ export default class UserViewCommon extends mixins<
     this.autoSaveLock = null
   }
 
-  protected beforeDestroy() {
+  protected beforeUnmount() {
     this.removeMyAutoSaveLock()
+    if (this.selectedSome) {
+      eventBus.emit('hide-selection-panel', {
+        sourceId: this.selectionPanelSourceId,
+      })
+    }
   }
 
   @Watch('uv', { immediate: true })
@@ -296,7 +314,7 @@ export default class UserViewCommon extends mixins<
     }
   }
 
-  private async exportToCsv() {
+  private async exportToCsv(selectedOnly = false) {
     // Gods do I hate Excel:
     //
     // *. It doesn't open CSV files in UTF-8 encoding automatically. You need to specify BOM;
@@ -314,7 +332,7 @@ export default class UserViewCommon extends mixins<
     // I'd like the reader to think long and hard about benefits of open standards and avoidance of vendor lock-ins right here, right now.
     try {
       let data: ICommonUserViewData
-      if (this.uv.rowLoadState.complete) {
+      if (selectedOnly || this.uv.rowLoadState.complete) {
         data = this.uv
       } else {
         const fetched = await fetchUserViewData(
@@ -353,7 +371,13 @@ export default class UserViewCommon extends mixins<
       })
       output += '\n'
 
-      data.rows!.forEach((row) => {
+      const rows = selectedOnly
+        ? mapMaybe(
+            (ref) => this.uv.getRowByRef(ref) ?? undefined,
+            this.uv.extra.selectedRows.keys(),
+          )
+        : data.rows!
+      rows.forEach((row) => {
         columnIndices.forEach((colI) => {
           const cell = row.values[colI]
           const info = this.uv.info.columns[colI]
@@ -700,7 +724,7 @@ export default class UserViewCommon extends mixins<
         caption: this.$t('create').toString(),
         buttons: this.creationButtons,
         type: 'button-group',
-        variant: bootstrapVariantAttribute('success'),
+        variant: themeVariantAttribute('success'),
       })
     } else if (this.creationLink) {
       buttons.push({
@@ -708,7 +732,7 @@ export default class UserViewCommon extends mixins<
         caption: this.$t('create').toString(),
         link: this.creationLink,
         type: 'link',
-        variant: bootstrapVariantAttribute('success'),
+        variant: themeVariantAttribute('success'),
       })
     }
 
@@ -757,7 +781,9 @@ export default class UserViewCommon extends mixins<
         tooltip: this.qrCodeButton.tooltip,
         variant: this.qrCodeButton.variant,
         callback: () => {
-          ;(this.$refs.qrcodeScanner as QRCodeScannerModal).scan()
+          ;(
+            this.$refs.qrcodeScanner as InstanceType<typeof QRCodeScannerModal>
+          ).scan()
         },
         type: 'callback',
       })
@@ -771,7 +797,9 @@ export default class UserViewCommon extends mixins<
         tooltip: this.barCodeButton.tooltip,
         variant: this.barCodeButton.variant,
         callback: () => {
-          ;(this.$refs.barcodeScanner as QRCodeScannerModal).scan()
+          ;(
+            this.$refs.barcodeScanner as InstanceType<typeof QRCodeScannerModal>
+          ).scan()
         },
         type: 'callback',
       })
@@ -792,7 +820,7 @@ export default class UserViewCommon extends mixins<
         icon: 'delete_sweep',
         caption: this.$t('remove_selected_rows').toString(),
         callback: () => this.removeSelectedRows(),
-        variant: bootstrapVariantAttribute('danger'),
+        variant: themeVariantAttribute('danger'),
         type: 'callback',
       })
     }
@@ -844,7 +872,8 @@ export default class UserViewCommon extends mixins<
     this.modalView = null
   }
 
-  selectFromScanner(columnIndex: number, result: IQRResultContent[]) {
+  selectFromScanner(columnIndex: number | null, result: IQRResultContent[]) {
+    if (columnIndex === null) return
     result.forEach((r) => {
       void this.updateValue({ type: 'new', column: columnIndex }, r.id)
     })
@@ -907,51 +936,85 @@ export default class UserViewCommon extends mixins<
   }
 
   private makeToast(message: string) {
-    this.$bvToast.toast(message, {
+    toast(message, {
       title: this.$t('error').toString(),
       variant: 'danger',
       solid: true,
     })
   }
-}
-</script>
 
-<style lang="scss" scoped>
-.selection-buttons-wrapper {
-  position: fixed;
-  bottom: 3rem;
-  left: 50%;
-  transform: translate(-50%, 0);
-  z-index: 1000;
-  border-radius: 0.5rem;
-  background-color: #000a;
-  padding: 0.5rem;
-
-  .selection-buttons-label {
-    padding: 0.5rem;
-    padding-top: 0;
-    color: white;
-    text-align: center;
+  get useStudioSelectionBar(): boolean {
+    return (
+      this.tableView &&
+      !this.selectionMode &&
+      isEditorialStudio(this.currentThemeRef)
+    )
   }
 
-  ::v-deep {
-    .buttons-panel {
-      gap: 0.5rem;
+  get editorialSelectionButtons(): Button[] {
+    const buttons = [...this.selectionButtons]
+    if (
+      this.uv.attributes['export_to_csv'] ||
+      '__export_to_csv' in this.$route.query
+    ) {
+      buttons.push({
+        type: 'callback',
+        caption: this.$t('students_export_selection').toString(),
+        icon: 'file_download',
+        variant: defaultVariantAttribute,
+        callback: () => void this.exportToCsv(true),
+      })
+    }
+    return buttons
+  }
+
+  private get selectionPanelState(): ISelectionPanelContent | null {
+    if (
+      this.useStudioSelectionBar ||
+      !this.selectedSome ||
+      this.selectionButtons.length === 0
+    )
+      return null
+    if (this.tableView && isEditorialTheme(this.currentThemeRef)) {
+      const buttons = [...this.editorialSelectionButtons]
+      buttons.push({
+        type: 'callback',
+        icon: 'close',
+        tooltip: this.$t('students_clear_selection').toString(),
+        variant: defaultVariantAttribute,
+        callback: () => this.selectAll(false),
+      })
+      return {
+        label: this.$t('students_selected', {
+          n: this.selectedLength,
+        }).toString(),
+        buttons,
+        editorialTable: true,
+      }
+    }
+    return {
+      label: this.$t('selected_n_entries', {
+        n: this.selectedLength,
+        loaded: this.loadedRowsCount,
+      }).toString(),
+      buttons: this.selectionButtons,
+    }
+  }
+
+  @Watch('selectionPanelState', { deep: true })
+  private onSelectionPanelState(state: ISelectionPanelContent | null) {
+    if (state) {
+      eventBus.emit('show-selection-panel', {
+        ...state,
+        sourceId: this.selectionPanelSourceId,
+      })
+    } else {
+      eventBus.emit('hide-selection-panel', {
+        sourceId: this.selectionPanelSourceId,
+      })
     }
   }
 }
 
-.fade-transform-enter-active,
-.fade-transform-leave-active {
-  transition:
-    opacity 0.4s,
-    transform 0.4s,
-    $color-transition;
-}
-
-.fade-transform-enter,
-.fade-transform-leave-to {
-  transform: translate(-50%, 1rem);
-  opacity: 0;
-}
-</style>
+export default toNative(UserViewCommon)
+</script>

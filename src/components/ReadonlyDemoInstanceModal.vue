@@ -40,9 +40,9 @@
   >
     <div class="demo-message-container">
       <div class="material-button close-button" @click="hide">
-        <i class="material-icons">close</i>
+        <AppIcon name="close" />
       </div>
-      <i class="material-icons demo-icon">error_outline</i>
+      <AppIcon class="demo-icon" name="error_outline" />
       <div class="demo-message">
         <h5 class="demo-header">{{ $t('header_1') }} {{ $t('header_2') }}</h5>
         <span class="demo-body">
@@ -50,7 +50,7 @@
         </span>
       </div>
       <div class="buttons-container">
-        <b-button
+        <UiButton
           class="button primary-button"
           block
           variant="primary"
@@ -58,24 +58,24 @@
           target="_blank"
         >
           {{ $t('sign_up') }}
-        </b-button>
+        </UiButton>
 
-        <b-button
+        <UiButton
           class="button secondary-button"
           variant="outline-primary"
           :href="getStartedLink"
           target="_blank"
         >
           {{ $t('get_started') }}
-        </b-button>
+        </UiButton>
       </div>
     </div>
   </ModalWindow>
 </template>
 
 <script lang="ts">
-import { Vue, Component } from 'vue-property-decorator'
-import { namespace } from 'vuex-class'
+import { toNative, Vue, Component } from 'vue-facing-decorator'
+import { namespace } from '@/state/decorators'
 
 import { CurrentSettings } from '@/state/settings'
 import ModalWindow from '@/components/modal/ModalWindow.vue'
@@ -85,23 +85,23 @@ import { instanceName } from '@/api'
 const settings = namespace('settings')
 
 @Component({ components: { ModalWindow } })
-export default class ReadonlyDemoInstanceModal extends Vue {
+export class ReadonlyDemoInstanceModal extends Vue {
   @settings.State('current') settings!: CurrentSettings
 
-  private showOverlay = false
+  showOverlay = false
   private show() {
     this.$modal.show(this.uid)
   }
 
-  private hide() {
+  hide() {
     this.$modal.hide(this.uid)
   }
 
   private get locale() {
-    return this.$root.$i18n.locale
+    return this.$i18n.locale
   }
 
-  private get getStartedLink() {
+  get getStartedLink() {
     let urlPart = ''
     if (this.locale === 'ru') {
       urlPart = 'ru/'
@@ -117,7 +117,7 @@ export default class ReadonlyDemoInstanceModal extends Vue {
     )
   }
 
-  private get signUpLink() {
+  get signUpLink() {
     return this.settings.getEntry(
       'read_only_demo_instance_sign_up_link',
       String,
@@ -125,15 +125,17 @@ export default class ReadonlyDemoInstanceModal extends Vue {
     )
   }
 }
+
+export default toNative(ReadonlyDemoInstanceModal)
 </script>
 
 <style lang="scss" scoped>
-.demo-modal ::v-deep > .vm--overlay {
+.demo-modal > :deep(.vm--overlay) {
   opacity: 0.4;
   background: #1e1e1e !important;
 }
 
-.demo-modal ::v-deep > .vm--modal {
+.demo-modal > :deep(.vm--modal) {
   margin: 0 5%;
   box-shadow: none;
 
@@ -142,22 +144,20 @@ export default class ReadonlyDemoInstanceModal extends Vue {
   max-height: 80%;
 }
 
-::v-deep {
-  .demo-modal-transition-enter-active,
-  .demo-modal-transition-leave-active {
-    transition: all 0.8s cubic-bezier(0.68, -0.55, 0.26, 1.55);
-  }
+:deep(.demo-modal-transition-enter-active),
+:deep(.demo-modal-transition-leave-active) {
+  transition: all 0.8s cubic-bezier(0.68, -0.55, 0.26, 1.55);
+}
 
-  .demo-modal-transition-enter,
-  .demo-modal-transition-leave-to {
-    transform: translateY(100%);
-    opacity: 0;
-  }
+:deep(.demo-modal-transition-enter-from),
+:deep(.demo-modal-transition-leave-to) {
+  transform: translateY(100%);
+  opacity: 0;
+}
 
-  .demo-modal-transition-enter-to,
-  .demo-modal-transition-leave {
-    opacity: 1;
-  }
+:deep(.demo-modal-transition-enter-to),
+:deep(.demo-modal-transition-leave-from) {
+  opacity: 1;
 }
 
 .demo-message-container {

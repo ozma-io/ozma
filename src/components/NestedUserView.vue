@@ -13,6 +13,7 @@
     @update:enable-filter="$emit('update:enable-filter', $event)"
     @update:title="$emit('update:title', $event)"
     @update:is-loading="$emit('update:is-loading', $event)"
+    @update:row-count="$emit('update:row-count', $event)"
     @update:argument-editor-props="
       $emit('update:argument-editor-props', $event)
     "
@@ -20,12 +21,23 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
+import { toNative, Component, Vue, Prop } from 'vue-facing-decorator'
 import { convertToWords } from '@/utils'
 import { IArgumentEditorProps } from './ArgumentEditor.vue'
 
-@Component
-export default class NestedUserView extends Vue {
+@Component({
+  emits: [
+    'goto',
+    'update:argument-editor-props',
+    'update:buttons',
+    'update:enable-filter',
+    'update:is-loading',
+    'update:row-count',
+    'update:sort-editor-props',
+    'update:title',
+  ],
+})
+export class NestedUserView extends Vue {
   @Prop({ type: Object, required: true }) args!: Record<string, unknown>
   @Prop({ type: String, default: 'no_scope' }) scope!: string
   @Prop({ type: Number, required: true }) level!: number
@@ -45,4 +57,6 @@ export default class NestedUserView extends Vue {
     return []
   }
 }
+
+export default toNative(NestedUserView)
 </script>

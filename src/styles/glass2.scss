@@ -1,0 +1,2373 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Glass Themes 2.0 — dark-glass (redesigned in place) + light-glass-cool.
+// Spec: docs/superpowers/specs/2026-07-07-glass-themes-v2-design.md
+//
+// Structure: per-theme token blocks (html level), a consumer-var bridge shared
+// by both themes, then component mixins instantiated under both theme
+// selectors. The frozen warm light-glass theme lives in style.scss.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/* ── Tokens — dark-glass (§3.1) ── */
+html[data-theme-style='dark-glass'] {
+  --bg-app: #04090b;
+  --bg-shell: #081217;
+  --surface-card: rgba(14, 25, 32, 0.72);
+  --surface-card-2: rgba(23, 38, 47, 0.8);
+  --surface-inset: rgba(2, 7, 9, 0.55);
+  --surface-row-alt: rgba(255, 255, 255, 0.025);
+  --surface-hover: rgba(255, 255, 255, 0.05);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-default: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --border-focus: #35d3c0;
+  --text-primary: #f1f7f7;
+  --text-secondary: #a3b8be;
+  --text-muted: #64808a;
+  --text-disabled: #3e525b;
+
+  /* Dropdown caret for `.ui-select`: baked into a data URI, so the
+     colour has to live in a per-theme token. */
+  --select-caret: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3e%3cpath fill='none' stroke='%23a3b8be' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3e%3c/svg%3e");
+  --text-on-accent: #04211d;
+  --accent-600: #14b8a6;
+  --accent-500: #2dd4bf;
+  --accent-400: #45e3cf;
+  --accent-300: #8cf0e3;
+  --gradient-accent: linear-gradient(
+    135deg,
+    #1fa2c9 0%,
+    #2dd4bf 55%,
+    #6ef0d2 100%
+  );
+  --accent-tint: rgba(45, 212, 191, 0.12);
+  --accent-tint-border: rgba(45, 212, 191, 0.35);
+  --link: #4fc9e8;
+  --info: #46c8cf;
+  --success: #34e28a;
+  --success-tint: rgba(52, 226, 138, 0.1);
+  --success-tint-border: rgba(52, 226, 138, 0.32);
+  --danger: #ff5c6b;
+  --danger-tint: rgba(255, 92, 107, 0.1);
+  --danger-tint-border: rgba(255, 92, 107, 0.3);
+  --warning: #ffba53;
+  --warning-tint: rgba(255, 186, 83, 0.1);
+  --purple: #b18cff;
+  --glow-a: radial-gradient(
+    600px 420px at 12% -8%,
+    rgba(45, 212, 191, 0.12),
+    transparent 70%
+  );
+  --glow-b: radial-gradient(
+    700px 480px at 95% 8%,
+    rgba(31, 162, 201, 0.09),
+    transparent 70%
+  );
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 12px 32px rgba(0, 0, 0, 0.3);
+  --shadow-accent-glow: 0 8px 28px rgba(45, 212, 191, 0.32);
+  --shadow-accent-glow-hover: 0 12px 36px rgba(45, 212, 191, 0.45);
+  --focus-ring: 0 0 0 3px rgba(53, 211, 192, 0.26);
+  --glass-fixed-bg: var(--bg-shell);
+  --scroll-thumb: rgba(255, 255, 255, 0.14);
+  --overlay-bg: rgba(2, 8, 12, 0.6);
+}
+
+/* ── Tokens — light-glass-cool (§3.2) ── */
+html[data-theme-style='light-glass-cool'] {
+  --bg-app: #e9f2f2;
+  --bg-shell: #f6fbfa;
+  --surface-card: rgba(255, 255, 255, 0.78);
+  --surface-card-2: rgba(255, 255, 255, 0.92);
+  --surface-inset: rgba(10, 35, 40, 0.045);
+  --surface-row-alt: rgba(10, 35, 40, 0.03);
+  --surface-hover: rgba(10, 35, 40, 0.05);
+  --border-subtle: rgba(10, 35, 40, 0.07);
+  --border-default: rgba(10, 35, 40, 0.12);
+  --border-strong: rgba(10, 35, 40, 0.2);
+  --border-focus: #14b8a6;
+  --text-primary: #0b1b1e;
+  --text-secondary: #40585f;
+  --text-muted: #74898f;
+  --text-disabled: #b3c2c6;
+
+  /* Dropdown caret for `.ui-select`: baked into a data URI, so the
+     colour has to live in a per-theme token. */
+  --select-caret: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3e%3cpath fill='none' stroke='%2340585f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3e%3c/svg%3e");
+  --text-on-accent: #04211d;
+  --accent-600: #0b8577;
+  --accent-500: #0fa895;
+  --accent-400: #14b8a6;
+  --accent-300: #0d8a7b;
+  --gradient-accent: linear-gradient(
+    135deg,
+    #1fa2c9 0%,
+    #2dd4bf 55%,
+    #6ef0d2 100%
+  );
+  --accent-tint: rgba(15, 168, 149, 0.1);
+  --accent-tint-border: rgba(15, 168, 149, 0.32);
+  --link: #0e7fa8;
+  --info: #0e8f96;
+  --success: #0fa968;
+  --success-tint: rgba(15, 169, 104, 0.09);
+  --success-tint-border: rgba(15, 169, 104, 0.3);
+  --danger: #e23d50;
+  --danger-tint: rgba(226, 61, 80, 0.08);
+  --danger-tint-border: rgba(226, 61, 80, 0.28);
+  --warning: #b45309;
+  --warning-tint: rgba(245, 158, 11, 0.12);
+  --purple: #8b5cf6;
+  --glow-a: radial-gradient(
+    600px 420px at 12% -8%,
+    rgba(20, 184, 166, 0.1),
+    transparent 70%
+  );
+  --glow-b: radial-gradient(
+    700px 480px at 95% 8%,
+    rgba(31, 162, 201, 0.08),
+    transparent 70%
+  );
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.8) inset,
+    0 10px 28px rgba(20, 28, 60, 0.1);
+  --shadow-accent-glow: 0 8px 24px rgba(20, 184, 166, 0.28);
+  --shadow-accent-glow-hover: 0 12px 32px rgba(20, 184, 166, 0.38);
+  --focus-ring: 0 0 0 3px rgba(20, 184, 166, 0.2);
+  --glass-fixed-bg: var(--bg-shell);
+  --scroll-thumb: rgba(10, 35, 40, 0.18);
+  --overlay-bg: rgba(10, 20, 24, 0.35);
+}
+
+/* ── Tokens — light-glass-warm (Aivazovsky tones on the Glass 2.0 system) ── */
+html[data-theme-style='light-glass-warm'] {
+  --bg-app: #f3efe6;
+  --bg-shell: #faf7f0;
+  --surface-card: rgba(255, 253, 248, 0.78);
+  --surface-card-2: rgba(255, 254, 250, 0.92);
+  --surface-inset: rgba(60, 48, 30, 0.05);
+  --surface-row-alt: rgba(60, 48, 30, 0.03);
+  --surface-hover: rgba(60, 48, 30, 0.05);
+  --border-subtle: rgba(60, 48, 30, 0.08);
+  --border-default: rgba(60, 48, 30, 0.13);
+  --border-strong: rgba(60, 48, 30, 0.22);
+  --border-focus: #2185a0;
+  --text-primary: #241f18;
+  --text-secondary: #5b544a;
+  --text-muted: #8a8172;
+  --text-disabled: #c3bbac;
+
+  /* Dropdown caret for `.ui-select`: baked into a data URI, so the
+     colour has to live in a per-theme token. */
+  --select-caret: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3e%3cpath fill='none' stroke='%235b544a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3e%3c/svg%3e");
+  --text-on-accent: #06272e;
+  --accent-600: #1a5f7a;
+  --accent-500: #2185a0;
+  --accent-400: #3db8c8;
+  --accent-300: #1a768e;
+  --gradient-accent: linear-gradient(
+    135deg,
+    #2185a0 0%,
+    #3db8c8 55%,
+    #8fe3dc 100%
+  );
+  --accent-tint: rgba(33, 133, 160, 0.1);
+  --accent-tint-border: rgba(33, 133, 160, 0.32);
+  --link: #16708f;
+  --info: #178a91;
+  --success: #1e8e5a;
+  --success-tint: rgba(30, 142, 90, 0.09);
+  --success-tint-border: rgba(30, 142, 90, 0.3);
+  --danger: #c94f43;
+  --danger-tint: rgba(201, 79, 67, 0.08);
+  --danger-tint-border: rgba(201, 79, 67, 0.28);
+  --warning: #b45309;
+  --warning-tint: rgba(245, 158, 11, 0.12);
+  --purple: #8b5cf6;
+  --glow-a: radial-gradient(
+    600px 420px at 12% -8%,
+    rgba(246, 185, 65, 0.16),
+    transparent 70%
+  );
+  --glow-b: radial-gradient(
+    700px 480px at 95% 8%,
+    rgba(33, 133, 160, 0.1),
+    transparent 70%
+  );
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 10px 28px rgba(60, 45, 20, 0.1);
+  --shadow-accent-glow: 0 8px 24px rgba(33, 133, 160, 0.28);
+  --shadow-accent-glow-hover: 0 12px 32px rgba(33, 133, 160, 0.38);
+  --focus-ring: 0 0 0 3px rgba(33, 133, 160, 0.2);
+  --glass-fixed-bg: var(--bg-shell);
+  --scroll-thumb: rgba(60, 48, 30, 0.18);
+  --overlay-bg: rgba(35, 28, 16, 0.35);
+}
+
+/* ── Shared non-color tokens + consumer-var bridge (§3.3) ──
+   html level so poppers/modals/toasts rendered outside #app inherit too. */
+html[data-theme-style='dark-glass'],
+html[data-theme-style='light-glass-cool'],
+html[data-theme-style='light-glass-warm'],
+html[data-theme-style='light-glass-editorial'],
+html[data-theme-style='dark-glass-editorial'] {
+  --glass-blur: blur(24px) saturate(150%);
+  --glass-blur-strong: blur(40px) saturate(160%);
+  --radius-input: 12px;
+  --radius-button: 14px;
+  --radius-card: 20px;
+  --radius-card-lg: 24px;
+  --radius-checkbox: 7px;
+  --control-h-sm: 32px;
+  --control-h-md: 40px;
+  --control-h-lg: 46px;
+  --card-padding: 28px;
+  --form-card-padding: 20px 22px;
+  --table-row-h: 60px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 340ms;
+
+  /* Bridge onto existing consumer vars (mirrors the legacy bridge). */
+  --MainTextColor: var(--text-primary);
+  --MainTextColorLight: var(--text-muted);
+  --MainBackgroundColor: var(--bg-shell);
+  --MainBorderColor: var(--border-default);
+  --FocusBorderColor: var(--border-focus);
+  --cell-borderColor: var(--border-default);
+  --cell-backgroundColor: var(--surface-inset);
+  --cell-foregroundColor: var(--text-primary);
+  --cell-foregroundDarkerColor: var(--text-disabled);
+  --default-backgroundColor: var(--surface-card);
+  --default-backgroundDarker1Color: var(--surface-card-2);
+  --default-backgroundDarker2Color: var(--surface-hover);
+  --default-borderColor: var(--border-default);
+  --default-foregroundColor: var(--text-primary);
+  --default-foregroundDarkerColor: var(--text-secondary);
+  --default-shadowColor: rgb(0 0 0 / 40%);
+  --table-horizontal-borderColor: var(--border-subtle);
+  --userview-background-color: transparent;
+
+  /* Compat aliases for legacy shared rules that stay multi-theme:
+     tooltips use --ink (style.scss:596), the kept toast structure uses
+     --accent / --accent-2 (style.scss finishWith block). */
+  --ink: var(--text-primary);
+  --muted: var(--text-muted);
+  --accent: var(--accent-500);
+  --accent-2: var(--warning);
+}
+
+/* ── Typography helpers (§4) ── */
+@mixin glass2-microlabel {
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 11px;
+  font-family: Inter, sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+@mixin glass2-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── App shell & background (§6.1) ── */
+@mixin glass2-shell {
+  /* No `isolation: isolate` here: a stacking context on #app would trap every
+     modal rendered inside it below the poppers appended to <body>, and the
+     shared z-index ladder (components/modal/overlayLayers.ts) could no longer order them.
+     Nothing in these themes needs one — the orbs below are `content: none`. */
+  position: relative;
+  background: var(--glow-a), var(--glow-b),
+    linear-gradient(180deg, var(--bg-shell) 0%, var(--bg-app) 55%);
+  color: var(--text-primary);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+
+  /* No blurred orbs and no glass-rise entrance in the new themes (§7). */
+  &::before,
+  &::after {
+    content: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  .menu-header,
+  .button-caption,
+  .userview-title {
+    font-weight: 700;
+    font-family: inherit;
+    letter-spacing: -0.01em;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-shell;
+}
+
+/* ── Scrollbars (§6.9) ── */
+@mixin glass2-scrollbars {
+  * {
+    scrollbar-color: var(--scroll-thumb) transparent;
+    scrollbar-width: thin;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--scroll-thumb);
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+html[data-theme-style='dark-glass'],
+html[data-theme-style='light-glass-cool'],
+html[data-theme-style='light-glass-warm'],
+html[data-theme-style='light-glass-editorial'],
+html[data-theme-style='dark-glass-editorial'] {
+  @include glass2-scrollbars;
+}
+
+/* ── Alert banner (AlertBanner.vue — DB-driven promo/notice) ──
+   Base component falls back to a flat light-blue box (#dde5f8, black text);
+   retheme it as a subtly accented glass callout. */
+@mixin glass2-banner {
+  .banner-wrapper {
+    background: transparent;
+    padding: 20px 24px 4px;
+
+    @include mobile {
+      padding: 14px 16px 0;
+    }
+  }
+
+  .custom-alert {
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-card);
+    border: 1px solid var(--accent-tint-border) !important;
+    border-radius: var(--radius-card);
+    background: var(--surface-card) !important;
+    padding: 16px 22px;
+    padding-right: 56px;
+    color: var(--text-secondary) !important;
+
+    @include mobile {
+      padding: 16px 18px;
+      padding-right: 44px;
+    }
+
+    a {
+      color: var(--accent-500);
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        color: var(--accent-400);
+        text-decoration: underline;
+      }
+    }
+  }
+
+  .dismiss-button {
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+    background: var(--surface-hover);
+    color: var(--text-secondary);
+
+    &:hover {
+      background: var(--surface-card-2);
+      color: var(--text-primary);
+    }
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-banner;
+}
+
+/* ── Header panel (§6.2) ── */
+@mixin glass2-header {
+  .header-panel {
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--border-subtle);
+    border-bottom-color: var(--border-subtle);
+    background: var(--surface-card);
+  }
+
+  .header-panel.is-root {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-sizing: border-box;
+    margin: 0.55rem 0.55rem 0;
+    box-shadow: var(--shadow-card);
+    border-radius: 16px;
+    width: calc(100% - 1.1rem);
+  }
+
+  .userview-upper-div > .userview-div {
+    box-sizing: border-box;
+    margin: 0.5rem 1rem 0;
+    width: calc(100% - 2rem);
+  }
+
+  .userview-title {
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: -0.01em;
+  }
+
+  .profile-button-wrapper {
+    padding-right: 0;
+  }
+
+  /* Avatar: gradient tile, radius 12 (overrides the inline
+     backgroundColor/borderRadius set by Avatar.vue). */
+  .header-panel .avatar-box .placeholder-avatar {
+    border-radius: 12px !important;
+    background: var(--gradient-accent) !important;
+    color: var(--text-on-accent);
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-header;
+}
+
+/* ── Main menu (§6.3) ── */
+@mixin glass2-menu {
+  /* The grid sits directly on the shell gradient (no solid sheet). */
+  .menu_container {
+    background: transparent !important;
+    padding: 1.75rem 2rem;
+  }
+
+  /* Full-width grid pinned to the top (no vertical centering, no 1140px
+     container width limit). */
+  .menu-b-container {
+    margin-top: 0 !important;
+    max-width: none;
+  }
+
+  /* Category blocks without their own caption are grouping wrappers
+     (the main menu's blank top level, admin submenu boxes) — keep them
+     flat; titled blocks are the cards, at any nesting level. */
+  .menu_category_block.menu-block-untitled {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .menu_category_block {
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card-lg);
+    background: var(--surface-card);
+    padding: var(--card-padding);
+  }
+
+  .menu-header {
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+  }
+
+  .menu-entry {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transition: background var(--dur-fast) var(--ease-out);
+    box-shadow: none;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    min-height: 38px;
+    color: var(--text-primary);
+  }
+
+  /* Approved: subtle hover returns in the NEW themes only (§6.3). */
+  .menu-entry:hover:not(.disabled),
+  .menu-entry:focus-visible:not(.disabled) {
+    transform: none;
+    box-shadow: none;
+    border: none;
+    background: var(--surface-hover);
+  }
+
+  .menu-entry .icon.no-icon {
+    color: var(--text-muted);
+  }
+
+  /* DB-driven entry variants: keep entries flat, hover still applies. */
+  .menu_category_block.menuEntry-variant.menuEntry-local-variant {
+    border: 1px solid var(--border-subtle);
+  }
+
+  .menu_category_block.menuEntry-variant.menuEntry-local-variant .menu-entry {
+    transform: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: transparent !important;
+  }
+
+  .menu_category_block.menuEntry-variant.menuEntry-local-variant
+    .menu-entry:hover:not(.disabled),
+  .menu_category_block.menuEntry-variant.menuEntry-local-variant
+    .menu-entry:focus-visible:not(.disabled) {
+    background: var(--surface-hover) !important;
+  }
+
+  /* Count badges: small muted pills. */
+  .menu_category_block .ui-badge {
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: var(--surface-inset);
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-menu;
+}
+
+/* ── Buttons (§6.2, §6.5) ── */
+@mixin glass2-buttons {
+  .ui-button,
+  .save-cluster-button {
+    transition:
+      transform var(--dur-base) var(--ease-spring),
+      box-shadow var(--dur-base) var(--ease-out),
+      background var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-button);
+    background: transparent;
+    color: var(--text-primary);
+  }
+
+  .ui-button:hover:not(:disabled),
+  .save-cluster-button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: none;
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+  }
+
+  .ui-button:active:not(:disabled),
+  .save-cluster-button:active:not(:disabled) {
+    transform: scale(0.98);
+    transition-duration: var(--dur-fast);
+  }
+
+  .ui-button:focus-visible:not(:disabled),
+  .save-cluster-button:focus-visible:not(:disabled) {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  /* Icon buttons: borderless until hover, radius 12. */
+  .material-button {
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-primary);
+  }
+
+  .material-button:hover:not(:disabled) {
+    transform: none;
+    box-shadow: none;
+    border-color: var(--border-default);
+    background: var(--surface-hover);
+  }
+
+  /* Primary action: gradient pill with glow. */
+  .ui-button--primary,
+  .save-button,
+  .saving-indicator {
+    box-shadow: var(--shadow-accent-glow) !important;
+    border: none !important;
+    border-radius: var(--radius-button) !important;
+    background: var(--gradient-accent) !important;
+    color: var(--text-on-accent) !important;
+    font-weight: 600;
+  }
+
+  .ui-button--primary:hover:not(:disabled),
+  .save-button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-accent-glow-hover) !important;
+  }
+
+  /* Secondary: glass chips. */
+  .ui-button--secondary,
+  .ui-button--outline-secondary,
+  .ui-button--light {
+    border: 1px solid var(--border-default) !important;
+    background: transparent !important;
+    color: var(--text-primary) !important;
+  }
+
+  /* Danger: tinted. */
+  .ui-button--outline-danger,
+  .ui-button--danger {
+    border: 1px solid var(--danger-tint-border) !important;
+    border-radius: var(--radius-button) !important;
+    background: var(--danger-tint) !important;
+    color: var(--danger) !important;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-buttons;
+}
+
+/* ── Inputs (§6.5) ── */
+@mixin glass2-inputs {
+  .ui-input,
+  .ui-select {
+    box-shadow: none !important;
+    border: 1px solid var(--border-default) !important;
+    border-radius: var(--radius-input) !important;
+
+    /* `background-color`, not the shorthand: the shorthand would drop the
+       caret image `.ui-select` carries. */
+    background-color: var(--surface-inset) !important;
+    color: var(--text-primary) !important;
+    font-size: 15px;
+  }
+
+  .ui-select {
+    background-image: var(--select-caret) !important;
+    background-position: right 0.75rem center !important;
+    background-size: 10px 6px !important;
+    background-repeat: no-repeat !important;
+    padding-right: 1.75rem !important;
+  }
+
+  .ui-input::placeholder {
+    color: var(--text-disabled) !important;
+  }
+
+  .ui-input:focus,
+  .ui-select:focus {
+    box-shadow: var(--focus-ring) !important;
+    border-color: var(--border-focus) !important;
+  }
+
+  .ui-input:disabled,
+  .ui-select:disabled {
+    opacity: 0.6;
+    color: var(--text-disabled) !important;
+  }
+
+  .ui-list-item,
+  .ui-input-text {
+    border-color: var(--border-default) !important;
+    background: var(--surface-inset) !important;
+    color: var(--text-primary) !important;
+  }
+
+  /* Input groups (date pickers etc.) render as ONE well: the group carries
+     the border/radius/background, inner controls go naked — fixes the
+     broken corner radii between the field and its appended button. */
+  .ui-input-group:not(.select-container) {
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-input);
+    background: var(--surface-inset);
+    overflow: hidden;
+  }
+
+  .ui-input-group:not(.select-container) > .ui-input {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  .ui-input-group:not(.select-container) .ui-input-append .ui-button,
+  .ui-input-group:not(.select-container) .ui-input-append .ui-input-text {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--text-muted) !important;
+  }
+
+  .ui-input-group:not(.select-container):focus-within {
+    box-shadow: var(--focus-ring);
+    border-color: var(--border-focus);
+  }
+
+  .select-container {
+    border-color: var(--border-default);
+    border-radius: var(--radius-input);
+    background: var(--surface-inset);
+    overflow: hidden;
+  }
+
+  .select-container:focus-within,
+  .select-container:focus {
+    box-shadow: var(--focus-ring);
+    border-color: var(--border-focus);
+  }
+
+  .select-container .ui-input-append {
+    margin-left: 0;
+  }
+
+  .select-container .select-icon {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-left: 1px solid var(--border-subtle) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--text-muted) !important;
+  }
+
+  /* InputSlot.vue paints an inline DB-variant backgroundColor behind the
+     control; keep it transparent so the form-control well itself shows
+     through (§6.5). Wins over the inline style because of !important. */
+  .input-slot {
+    background: transparent !important;
+  }
+
+  /* Как у ячеек таблиц: если вью задала вариант (cell_variant / cell_color),
+     красим сам колодец, иначе подсветку не видно. 'light' – маркер read-only,
+     его оставляем нейтральным. */
+  .input-slot.has-cell-variant:not(.light-variant) {
+    .select-container,
+    .ui-input-group:not(.select-container),
+    .ui-input:not(.ui-input-group .ui-input) {
+      border-color: var(--cell-borderColor) !important;
+      background: var(--cell-backgroundColor) !important;
+      color: var(--cell-foregroundColor) !important;
+    }
+  }
+
+  /* Вариант только с цветом текста (без фона): фон колодца остаётся от темы. */
+  .input-slot.has-cell-foreground {
+    .select-container,
+    .ui-input-group:not(.select-container),
+    .ui-input:not(.ui-input-group .ui-input) {
+      color: var(--cell-foregroundColor) !important;
+    }
+  }
+
+  /* ReferenceField.vue and Calendar.vue paint that same cell color on their own
+     wrappers, which keep a 0.5rem radius — the fill then pokes out past the
+     12px corners of the well on top of it. Match the input radius (§6.5). */
+  .reference-field,
+  .main-input {
+    border-radius: var(--radius-input);
+  }
+
+  /* Wells: 40px with roomier text, scoped to form contexts only so table
+     filter inputs / toolbar controls (e.g. SearchPanel) keep their compact
+     sizing (§6.5). */
+  .form_sub_block .ui-input:not(.ui-input--sm),
+  .form_sub_block .ui-select:not(.ui-select--sm),
+  .first_level_grid_block .ui-input:not(.ui-input--sm),
+  .first_level_grid_block .ui-select:not(.ui-select--sm) {
+    padding: 8px 12px;
+    min-height: 40px;
+    font-size: 15px;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-inputs;
+}
+
+/* ── Form cards, labels, indicators (§6.5) ── */
+@mixin glass2-form {
+  .first_level_grid_block:not(.has-sub-blocks),
+  .form_sub_block {
+    backdrop-filter: var(--glass-blur) !important;
+    -webkit-backdrop-filter: var(--glass-blur) !important;
+    box-shadow: var(--shadow-card) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-card) !important;
+    background: var(--surface-card) !important;
+    padding: var(--form-card-padding) !important;
+  }
+
+  .form_sub_block {
+    margin-bottom: 1.25rem !important;
+  }
+
+  .form_sub_block:last-child {
+    margin-bottom: 0 !important;
+  }
+
+  .first_level_grid_block.has-sub-blocks {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .form_inline_block {
+    margin-bottom: 0.75rem !important;
+    box-shadow: none !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 0.75rem !important;
+    background: var(--surface-row-alt) !important;
+    padding: 1.25rem !important;
+  }
+
+  .form_inline_block:last-child {
+    margin-bottom: 0 !important;
+  }
+
+  /* Widen horizontal breathing room (legacy .sm-gutters gives 5px). */
+  .form_grid_block__column {
+    padding: 0 10px;
+  }
+
+  /* Pinned headers of a full-width nested view whose table keeps its own
+     horizontal scroll: Chrome doesn't feed the rows inside that scroller to
+     the backdrop blur of the panel or the header row, so make them opaque. */
+  .full-width-element
+    .nested-userview:has(.table-wrapper.horizontal-overflow)
+    > .header-panel,
+  .full-width-element
+    .nested-userview
+    .table-wrapper.horizontal-overflow
+    .custom-table
+    .table-th {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--bg-shell);
+  }
+
+  .form_grid_block__column:not(:last-child) {
+    margin-bottom: 1.6rem !important;
+  }
+
+  /* Field labels: signature micro-labels hugging their control (§4):
+     ~4px above the input, the wider gap stays above the label. */
+  .border-label {
+    @include glass2-microlabel;
+    top: -1.05rem !important;
+
+    background-color: transparent !important;
+  }
+
+  .increase-z-index.border-label {
+    color: var(--accent-400);
+  }
+
+  .form_inline_block .border-label,
+  .form_sub_block .border-label {
+    background-color: transparent !important;
+  }
+
+  .required-indicator.empty {
+    box-shadow: 0 0 6px var(--danger-tint-border) !important;
+    background-color: var(--danger) !important;
+    width: 5px !important;
+    height: 5px !important;
+  }
+
+  .disabled-indicator .material-icons {
+    opacity: 0.6;
+    color: var(--text-muted);
+    font-size: 1rem;
+  }
+
+  .form_sub_block .nested-userview {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  /* Keep multi-panel forms at the full available width. */
+  .view-form .layout-container--fluid {
+    max-width: none !important;
+  }
+
+  /* Nested panel headers: title + controls on ONE row, like the mockup
+     TablePanel (instead of controls wrapping under the title). */
+  .nested-userview .header-panel.compact {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .nested-userview .header-panel.compact .first-row {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .nested-userview .header-panel.compact .second-row {
+    flex: 0 0 auto;
+  }
+
+  /* The root userview wrapper paints the DB pageBackground variant as an
+     opaque sheet, hiding the shell gradient + glows. Let them through. */
+  .userview-wrapper {
+    background: transparent !important;
+  }
+
+  /* Preserved perf/scroll fixes (§6.4 end, legacy style.scss:2128–2153). */
+  .view-form {
+    animation: none !important;
+  }
+
+  .userview-wrapper,
+  .view-container,
+  .view-form {
+    overflow: visible !important;
+  }
+
+  .form_sub_block .userview-wrapper,
+  .first_level_grid_block .userview-wrapper {
+    background-color: transparent !important;
+  }
+
+  /* Single-block forms: stretch the lone glass card to fill the view height
+     so the surface spans the whole form instead of floating above a dark
+     void. Offset ≈ header (~64px) + .view-form vertical padding (2×30px).
+     Scoped to a form with exactly ONE top-level block (its column is the
+     only child of the grid row) — multi-block forms like the user-view code
+     editor (metadata card + query card) keep each block's natural height. */
+  .view-form
+    .form_grid_block__column:only-child
+    > .first_level_grid_block:not(.has-sub-blocks) {
+    min-height: calc(100vh - 124px) !important;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-form;
+}
+
+#app[data-theme-style='light-glass-editorial'] {
+  --form-section-tint-strength: 0.13;
+}
+
+#app[data-theme-style='dark-glass-editorial'] {
+  --form-section-tint-strength: 0.12;
+}
+
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  .form-grid-layout {
+    --form-panel-gap: 20px;
+    --form-embedded-panel-padding: 6px 12px 10px;
+
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--form-panel-gap);
+    margin: 0;
+
+    > .form_grid_block__column {
+      grid-column: span var(--form-grid-span, 12);
+      margin-bottom: 0 !important;
+      padding: 0;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    > .form_grid_block__column--empty {
+      display: none;
+    }
+
+    @media (width >= 992px) {
+      > .col-lg-12 {
+        --form-embedded-panel-padding: 6px 26px 14px;
+      }
+    }
+
+    @media (width < 992px) {
+      --form-panel-gap: 14px;
+
+      grid-template-columns: minmax(0, 1fr);
+
+      > .form_grid_block__column {
+        grid-column: 1;
+      }
+    }
+  }
+
+  @media (width >= 992px) {
+    .form-grid-layout {
+      display: flex;
+      flex-wrap: wrap;
+
+      > .form_grid_block__column {
+        flex: 0 0
+          calc(
+            (100% + var(--form-panel-gap)) * var(--form-grid-span, 12) / 12 - var(
+                --form-panel-gap
+              )
+          );
+      }
+
+      > .form-grid-sub-block-group {
+        flex-basis: calc(
+          (
+              (100% + var(--form-panel-gap)) * var(--form-grid-span, 12) / 12 - var(
+                  --form-panel-gap
+                )
+            ) * var(--form-stack-scale, 1) * var(--form-column-scale, 1)
+        );
+      }
+    }
+  }
+
+  .form-grid-fields > .form_grid_block__column--nested-view {
+    align-self: start;
+    margin-block: 10px 0 !important;
+    padding-inline: 0;
+    min-width: 0;
+  }
+
+  .view-form--editorial-record
+    .form-grid-fields
+    > .form_grid_block__column:not(.form_grid_block__column--nested-view):has(
+      .inline-field
+    ) {
+    margin-bottom: 0 !important;
+
+    &.col-lg-12 {
+      padding-inline: 0;
+    }
+
+    @media (width < 992px) {
+      padding-inline: 0;
+    }
+  }
+
+  .form_sub_block {
+    margin-bottom: var(--form-panel-gap, 20px) !important;
+    padding: 0 !important;
+
+    &:last-child {
+      margin-bottom: 0 !important;
+    }
+
+    > .form_sub_block__title {
+      margin-bottom: 0 !important;
+      box-shadow: none;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: calc(var(--radius-card) - 1px)
+        calc(var(--radius-card) - 1px) 0 0;
+      padding: 11px 16px !important;
+      color: var(--text-primary) !important;
+      font-weight: 700 !important;
+      font-size: 12px !important;
+      font-family: Inter, sans-serif;
+      letter-spacing: 0.05em !important;
+      text-transform: uppercase;
+    }
+
+    > .form-grid-fields {
+      padding: var(--form-card-padding);
+
+      > .form_grid_block__column:has(.border-label):not(
+          .form_grid_block__column--nested-view,
+          :has(.inline-field)
+        ) {
+        padding-top: 1rem;
+      }
+    }
+  }
+
+  .form_inline_block {
+    margin-bottom: var(--form-panel-gap, 20px) !important;
+
+    &:last-child {
+      margin-bottom: 0 !important;
+    }
+  }
+
+  .form-grid-panel--nested-view:is(
+      .first_level_grid_block,
+      .form_sub_block,
+      .form_inline_block
+    ) {
+    box-shadow: var(--shadow-card) !important;
+    border-radius: var(--radius-card) !important;
+    background: var(--surface-card) !important;
+    padding: 0 !important;
+
+    > .form-grid-fields {
+      padding: var(--form-embedded-panel-padding);
+
+      > .form_grid_block__column--nested-view {
+        margin: 0 !important;
+      }
+    }
+  }
+
+  .view-form
+    .form-grid-layout
+    > .form_grid_block__column:only-child
+    > .first_level_grid_block.form-grid-panel--nested-view {
+    min-height: 0 !important;
+  }
+}
+
+/* ── Table: flat rows (§6.4) ── */
+@mixin glass2-table {
+  /* Content sits directly on the shell gradient (no big outer card). */
+  .root-wrapper {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .table-wrapper {
+    background-color: transparent !important;
+  }
+
+  .table-wrapper.root {
+    border-color: var(--border-subtle);
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .custom-table {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    background: transparent;
+  }
+
+  /* Rows: flat, 60px, hairline separators, no vertical borders. */
+  .custom-table tbody tr {
+    background: transparent;
+  }
+
+  .custom-table tbody tr td {
+    --td-vertical-padding: 8px;
+    /* !important overrides the per-cell inline vertical-align (views default
+       to top) so cell content is centred in tall/wrapping rows. */
+    vertical-align: middle !important;
+    border: none !important;
+    border-bottom: 1px solid
+      color-mix(in srgb, var(--border-subtle) 65%, transparent) !important;
+    background: transparent !important;
+    padding-right: 12px;
+    padding-left: 12px;
+
+    height: var(--table-row-h);
+    color: var(--text-primary);
+    font-size: 13.5px;
+  }
+
+  /* Фон ячеек в стеклянных темах гасится, чтобы строки-пилюли выглядели ровно.
+     Но если вью задала вариант палитры (cell_variant / cell_color), подсветка —
+     единственный способ выделить запись, поэтому такие ячейки красим. */
+  .custom-table tbody tr td:not(.has-cell-variant) {
+    --backgroundColor: transparent;
+    --cell-backgroundColor: transparent;
+  }
+
+  .custom-table tbody tr td.has-cell-variant {
+    background: var(--cell-backgroundColor) !important;
+  }
+
+  /* Let the content box shrink to its natural height; combined with the
+     cell's vertical-align:middle this actually centres it. Otherwise
+     .td-content's height:inherit/min-height pins content to the cell top. */
+  .custom-table tbody td .td-content {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  /* Hover: full-row highlight. */
+  .custom-table tbody tr:hover td {
+    background: var(--surface-hover) !important;
+  }
+
+  /* Selected rows / rows with the cursor cell: accent tint. */
+  .custom-table tbody tr.selected td,
+  .custom-table tbody tr.table-tr.selected td,
+  .custom-table tbody tr:has(td.selected) td,
+  .custom-table tbody tr:has(td.cursor) td {
+    border-bottom-color: var(--accent-tint-border) !important;
+    background: var(--accent-tint) !important;
+  }
+
+  /* Cursor cell: focus outline. */
+  .custom-table tbody td.cursor {
+    outline: 2px solid var(--border-focus);
+    outline-offset: -2px;
+  }
+
+  /* Header: micro-label style, single subtle divider, sticky keeps blur. */
+  .custom-table thead tr {
+    border-bottom: none;
+  }
+
+  .custom-table th,
+  .custom-table th.fixed-cell {
+    --cell-backgroundColor: transparent;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+
+    background: transparent !important;
+  }
+
+  .custom-table .table-th {
+    @include glass2-microlabel;
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+
+    /* Nearly invisible at rest; the blur keeps stuck headers readable. */
+    background: color-mix(in srgb, var(--bg-shell) 55%, transparent);
+  }
+
+  .custom-table .table-th .column-capture {
+    letter-spacing: 0.09em !important;
+    text-transform: uppercase !important;
+  }
+
+  /* Resize handle & drag affordance. */
+  .custom-table .resize-column-thumb {
+    background-color: var(--accent-tint);
+    width: 4px;
+  }
+
+  .custom-table .resize-column-thumb .material-icons {
+    color: var(--text-muted);
+    font-size: 0.7rem;
+  }
+
+  .custom-table th .table-th .material-icons {
+    color: var(--text-muted);
+  }
+
+  .custom-table th.column-drop-target {
+    outline-color: var(--accent-tint-border);
+  }
+
+  /* Vertical dividers stay opt-in (show-vertical-borders). */
+  .custom-table.show-vertical-borders tbody tr td + td {
+    border-left: 1px solid var(--border-subtle) !important;
+  }
+
+  .custom-table.show-vertical-borders th {
+    border-right: 1px solid var(--border-subtle) !important;
+  }
+
+  .custom-table.show-vertical-borders th:last-child {
+    border-right: none !important;
+  }
+
+  /* Footer: micro-label counters. */
+  .custom-table .table-footer-row .table-footer-cell {
+    @include glass2-microlabel;
+
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: none;
+    background: var(--surface-card);
+  }
+
+  /* Row add / edit affordances: muted icon buttons. */
+  .custom-table .add-entry-cell .material-button,
+  .custom-table .select-row-cell .material-button {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+  }
+
+  /* Select checkbox + row-link edit pencil: the interactive box itself is a
+     32px square, so the hover zone matches the visible highlight exactly —
+     it lights up only when the pointer is inside the square, not on row
+     hover. Centering comes from the parents (.cell-wrapper is a 100% flex
+     centering box; the pencil td centers via text-align + vertical-align). */
+  .custom-table td.select-row-cell .checkbox {
+    display: flex;
+    flex: 0 0 32px;
+    justify-content: center;
+    align-items: center;
+    transition: background-color var(--dur-fast) var(--ease-out);
+    border-radius: 8px;
+    padding: 0 !important;
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .custom-table td.select-row-cell .checkbox:hover {
+    background-color: var(--surface-hover) !important;
+  }
+
+  .custom-table tbody tr.selected td.select-row-cell .checkbox {
+    background-color: var(--accent-tint);
+  }
+
+  /* Row-link edit pencil: a 38px square hover box centred in the cell. Kept as
+     a block flex box (NOT inline-flex, and the cell keeps default text-align):
+     an inline-flex link inside a text-align:center cell made the cell's empty
+     sticky ::before render as a stray ".." beside the pencil. */
+  .custom-table td.add-entry-cell .icon-link {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: background-color var(--dur-fast) var(--ease-out);
+    margin: 0 auto;
+    border-radius: 10px;
+    width: 38px !important;
+    height: 38px !important;
+    overflow: hidden;
+  }
+
+  .custom-table td.add-entry-cell .icon-link:hover {
+    background-color: var(--surface-hover) !important;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-table;
+}
+
+/* ── Table: fixed columns + scroll performance (§6.4) ── */
+@mixin glass2-table-fixed {
+  /* backdrop-filter on many tbody cells kills scroll performance. */
+  .custom-table tbody td:not(.fixed-cell),
+  .custom-table tbody td:not(.fixed-cell)::before {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Sticky data cells: opaque fallback bg (blur cannot sample siblings). */
+  .custom-table tbody td.fixed-cell.table-td,
+  .custom-table tbody td.fixed-cell.table-td::before {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .custom-table tbody td.fixed-cell.table-td::before {
+    background-color: var(--glass-fixed-bg) !important;
+  }
+
+  /* select-row-cell / add-entry-cell are sticky cells from TableRow.vue. */
+  .custom-table tbody tr td.select-row-cell,
+  .custom-table tbody tr td.add-entry-cell {
+    background: transparent !important;
+  }
+
+  .custom-table tbody tr td.select-row-cell::before,
+  .custom-table tbody tr td.add-entry-cell::before {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    background-color: var(--glass-fixed-bg);
+    pointer-events: none;
+    content: '';
+  }
+
+  .custom-table tbody tr td.select-row-cell > *,
+  .custom-table tbody tr td.add-entry-cell > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Static (non-sticky) layout: no opaque overlay needed. */
+  .table-wrapper:not(.stick-fixed-columns) tbody td.fixed-cell.table-td::before,
+  .table-wrapper:not(.stick-fixed-columns) tbody tr td.select-row-cell::before,
+  .table-wrapper:not(.stick-fixed-columns) tbody tr td.add-entry-cell::before {
+    background-color: transparent !important;
+  }
+
+  .custom-table.show-fixed-column-border .last-fixed-cell {
+    border-right: 1px solid var(--border-default) !important;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-table-fixed;
+}
+
+/* ── Table: reference chips, option pills, mono cells (§6.4) ── */
+@mixin glass2-table-cells {
+  /* Colored option chips (e.g. sums, heat status; DB variant set on
+     .cell-text.option or the reference-option pill): tinted capsule derived
+     from the chip's own foreground color instead of a neutral inset pill.
+     `color` itself still comes from TableCell.vue's `.option { color:
+     var(--option-foregroundColor) }` base rule / the DB variant. */
+  /* Light table, per reference: boxes only where color carries meaning.
+     Uncolored option values render as plain text. */
+  .custom-table .option {
+    line-height: 1.35;
+  }
+
+  .custom-table .option:not(.option-local-variant) {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* References: plain link-colored text, no box (like emails in the
+     reference design); the external-link icon stays as a muted affordance. */
+  .custom-table .option.reference-option {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .custom-table .option.reference-option .reference-text {
+    color: var(--link);
+    font-size: 13.5px;
+  }
+
+  .custom-table .option.reference-option .reference-open-modal {
+    /* Base pulls the icon 4px left (margin-left: -0.25rem), which pushes it
+       past the cursor cell's inset focus outline. Keep it inside the cell. */
+    margin-left: 0 !important;
+    color: var(--text-muted);
+  }
+
+  /* Explicitly coloured chips (statuses, sums) keep their DB capsules. */
+  .custom-table .option.option-local-variant:not(.reference-option) {
+    border-radius: 9px;
+    padding: 0.22rem 0.55rem;
+    font-weight: 500;
+    font-size: 13px;
+  }
+
+  /* JetBrains Mono where cell type is targetable. TableCell.vue exposes only
+     the date-time class for datetime cells; number/ID cells have no class, so
+     they stay in Inter (accepted by §12 of the spec). */
+  .custom-table .cell-text.date-time {
+    @include glass2-mono;
+
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+
+  /* Dates must not truncate: give datetime cells back the tighter padding. */
+  .custom-table tbody td:has(> .cell-text.date-time) {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  .custom-table .table-footer-cell {
+    @include glass2-mono;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-table-cells;
+}
+
+/* ── Enum chips (.chip) — shared structure ── */
+@mixin glass2-chips {
+  .chip {
+    display: inline-block;
+    border: 1px solid var(--border-default);
+    border-radius: 999px;
+    background: var(--surface-inset);
+    padding: 3px 10px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 11px;
+    line-height: 1.4;
+    font-family: Inter, sans-serif;
+    white-space: nowrap;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-chips;
+}
+
+/* Coloured chips — dark-glass */
+#app[data-theme-style='dark-glass'] .chip.green {
+  border-color: rgba(52, 226, 138, 0.32);
+  background: rgba(52, 226, 138, 0.12);
+  color: #34e28a;
+}
+#app[data-theme-style='dark-glass'] .chip.teal {
+  border-color: rgba(45, 212, 191, 0.35);
+  background: rgba(45, 212, 191, 0.12);
+  color: #2dd4bf;
+}
+#app[data-theme-style='dark-glass'] .chip.blue {
+  border-color: rgba(79, 201, 232, 0.32);
+  background: rgba(79, 201, 232, 0.12);
+  color: #4fc9e8;
+}
+#app[data-theme-style='dark-glass'] .chip.indigo {
+  border-color: rgba(129, 140, 248, 0.32);
+  background: rgba(129, 140, 248, 0.12);
+  color: #818cf8;
+}
+#app[data-theme-style='dark-glass'] .chip.purple {
+  border-color: rgba(177, 140, 255, 0.32);
+  background: rgba(177, 140, 255, 0.12);
+  color: #b18cff;
+}
+#app[data-theme-style='dark-glass'] .chip.amber {
+  border-color: rgba(255, 186, 83, 0.32);
+  background: rgba(255, 186, 83, 0.12);
+  color: #ffba53;
+}
+#app[data-theme-style='dark-glass'] .chip.orange {
+  border-color: rgba(251, 146, 60, 0.32);
+  background: rgba(251, 146, 60, 0.12);
+  color: #fb923c;
+}
+#app[data-theme-style='dark-glass'] .chip.rose {
+  border-color: rgba(255, 92, 107, 0.3);
+  background: rgba(255, 92, 107, 0.12);
+  color: #ff5c6b;
+}
+#app[data-theme-style='dark-glass'] .chip.sky {
+  border-color: rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+}
+#app[data-theme-style='dark-glass'] .chip.lime {
+  border-color: rgba(163, 230, 53, 0.32);
+  background: rgba(163, 230, 53, 0.12);
+  color: #a3e635;
+}
+
+/* Coloured chips — light-glass-cool */
+#app[data-theme-style='light-glass-cool'] .chip.green {
+  border-color: rgba(15, 169, 104, 0.3);
+  background: rgba(15, 169, 104, 0.09);
+  color: #0fa968;
+}
+#app[data-theme-style='light-glass-cool'] .chip.teal {
+  border-color: rgba(15, 168, 149, 0.32);
+  background: rgba(15, 168, 149, 0.1);
+  color: #0b8577;
+}
+#app[data-theme-style='light-glass-cool'] .chip.blue {
+  border-color: rgba(14, 127, 168, 0.3);
+  background: rgba(14, 127, 168, 0.1);
+  color: #0e7fa8;
+}
+#app[data-theme-style='light-glass-cool'] .chip.indigo {
+  border-color: rgba(99, 102, 241, 0.28);
+  background: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+}
+#app[data-theme-style='light-glass-cool'] .chip.purple {
+  border-color: rgba(139, 92, 246, 0.28);
+  background: rgba(139, 92, 246, 0.1);
+  color: #8b5cf6;
+}
+#app[data-theme-style='light-glass-cool'] .chip.amber {
+  border-color: rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+#app[data-theme-style='light-glass-cool'] .chip.orange {
+  border-color: rgba(249, 115, 22, 0.28);
+  background: rgba(249, 115, 22, 0.1);
+  color: #c2410c;
+}
+#app[data-theme-style='light-glass-cool'] .chip.rose {
+  border-color: rgba(226, 61, 80, 0.28);
+  background: rgba(226, 61, 80, 0.08);
+  color: #e23d50;
+}
+#app[data-theme-style='light-glass-cool'] .chip.sky {
+  border-color: rgba(14, 165, 233, 0.28);
+  background: rgba(14, 165, 233, 0.1);
+  color: #0369a1;
+}
+#app[data-theme-style='light-glass-cool'] .chip.lime {
+  border-color: rgba(132, 204, 22, 0.28);
+  background: rgba(132, 204, 22, 0.1);
+  color: #4d7c0f;
+}
+
+/* Coloured chips — light-glass-warm (reuses cool tints on the warm surface) */
+#app[data-theme-style='light-glass-warm'] .chip.green {
+  border-color: rgba(15, 169, 104, 0.3);
+  background: rgba(15, 169, 104, 0.09);
+  color: #0fa968;
+}
+#app[data-theme-style='light-glass-warm'] .chip.teal {
+  border-color: rgba(15, 168, 149, 0.32);
+  background: rgba(15, 168, 149, 0.1);
+  color: #0b8577;
+}
+#app[data-theme-style='light-glass-warm'] .chip.blue {
+  border-color: rgba(14, 127, 168, 0.3);
+  background: rgba(14, 127, 168, 0.1);
+  color: #0e7fa8;
+}
+#app[data-theme-style='light-glass-warm'] .chip.indigo {
+  border-color: rgba(99, 102, 241, 0.28);
+  background: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+}
+#app[data-theme-style='light-glass-warm'] .chip.purple {
+  border-color: rgba(139, 92, 246, 0.28);
+  background: rgba(139, 92, 246, 0.1);
+  color: #8b5cf6;
+}
+#app[data-theme-style='light-glass-warm'] .chip.amber {
+  border-color: rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+#app[data-theme-style='light-glass-warm'] .chip.orange {
+  border-color: rgba(249, 115, 22, 0.28);
+  background: rgba(249, 115, 22, 0.1);
+  color: #c2410c;
+}
+#app[data-theme-style='light-glass-warm'] .chip.rose {
+  border-color: rgba(226, 61, 80, 0.28);
+  background: rgba(226, 61, 80, 0.08);
+  color: #e23d50;
+}
+#app[data-theme-style='light-glass-warm'] .chip.sky {
+  border-color: rgba(14, 165, 233, 0.28);
+  background: rgba(14, 165, 233, 0.1);
+  color: #0369a1;
+}
+#app[data-theme-style='light-glass-warm'] .chip.lime {
+  border-color: rgba(132, 204, 22, 0.28);
+  background: rgba(132, 204, 22, 0.1);
+  color: #4d7c0f;
+}
+
+/* ── Dropdowns, poppers, modals (§6.6) ── */
+@mixin glass2-overlays {
+  .popper {
+    z-index: 100050;
+    backdrop-filter: var(--glass-blur-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    animation: none !important;
+    box-shadow: var(--shadow-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    background: var(--surface-card-2);
+    color: var(--text-primary);
+  }
+
+  .popper .ui-list-item {
+    border-radius: 10px;
+    background: transparent !important;
+    color: var(--text-primary) !important;
+  }
+
+  /* Approved: subtle hover returns on menu/dropdown items in the new themes.
+     Overrides the global no-hover rule (style.scss .ui-list-item--action). */
+  .popper .ui-list-item--action:hover,
+  .popper .ui-list-item--action:focus {
+    background-color: var(--surface-hover) !important;
+  }
+
+  /* Menu rows highlight the FULL row width. ButtonList wraps each entry in
+     a d-flex row wrapper whose inner link shrink-wraps to its text, so the
+     hover background only covered the caption — stretch the whole chain. */
+  .popper .ui-list > * {
+    width: 100%;
+  }
+
+  .popper .ui-list .ozmalink-wrapper > a,
+  .popper .ui-list .ozmalink,
+  .popper .ui-list-item {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  /* Modal per mockup: opaque shell surface with ambient glows inside,
+     28px radius, strong border; the dimmed backdrop carries the blur. */
+  .vm--modal,
+  .input-modal-content,
+  .ui-dialog-content {
+    box-shadow: 0 40px 90px rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--border-strong);
+    border-radius: 28px;
+    background: var(--glow-a), var(--glow-b),
+      linear-gradient(180deg, var(--bg-shell) 0%, var(--bg-app) 85%);
+    color: var(--text-primary);
+  }
+
+  .vm--modal {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* The content pane must not claim 100% of the modal height — that
+     ignores the modal header and pushes the scroll area's bottom under
+     overflow: hidden (unreachable last fields). */
+  .vm--modal > .content {
+    flex: 1 1 0;
+    height: auto !important;
+    min-height: 0;
+  }
+
+  .ui-dialog-content .ui-dialog-title,
+  .ui-dialog-content .ui-dialog-body,
+  .ui-dialog-content .ui-dialog-header,
+  .ui-dialog-content .ui-dialog-footer {
+    color: var(--text-primary);
+  }
+
+  .ui-dialog-content .ui-dialog-close {
+    opacity: 0.7;
+    color: var(--text-primary) !important;
+    text-shadow: none;
+  }
+
+  .ui-dialog-content .ui-dialog-close:hover,
+  .ui-dialog-content .ui-dialog-close:focus {
+    opacity: 1;
+  }
+
+  .vm--overlay {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    background: var(--overlay-bg) !important;
+  }
+
+  .tabbed-modal .header {
+    flex-shrink: 0;
+    border-top-right-radius: var(--radius-card);
+    border-top-left-radius: var(--radius-card);
+  }
+
+  .tabbed-modal .header-panel {
+    box-shadow: none !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    border-radius: 0 !important;
+  }
+
+  .tabbed-modal .content {
+    overflow: visible !important;
+  }
+
+  .ui-dialog-frame__tab_header.only_tab {
+    border-bottom: 1px solid var(--border-subtle);
+    background-color: var(--surface-card) !important;
+  }
+
+  /* Confirm dialog (§6.6). */
+  .glass-confirm-dialog {
+    max-width: min(560px, calc(100vw - 1.5rem));
+  }
+
+  .glass-confirm-content {
+    border-radius: var(--radius-card);
+    color: var(--text-primary);
+  }
+
+  .glass-confirm-content .ui-dialog-title,
+  .glass-confirm-content .ui-dialog-body {
+    color: var(--text-primary);
+  }
+
+  .glass-confirm-content .ui-dialog-close {
+    opacity: 0.8;
+    color: var(--text-primary);
+    text-shadow: none;
+  }
+
+  .glass-confirm-content .ui-dialog-close:hover,
+  .glass-confirm-content .ui-dialog-close:focus {
+    opacity: 1;
+  }
+
+  .glass-confirm-body {
+    padding: 1.5rem 1.75rem 1.15rem;
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: clamp(1.05rem, 0.92rem + 0.65vw, 1.35rem);
+    line-height: 1.35;
+  }
+
+  .glass-confirm-footer {
+    gap: 0.65rem;
+    border-top: 1px solid var(--border-subtle);
+    padding: 1rem 1.75rem 1.35rem;
+  }
+
+  .glass-confirm-footer .ui-button--outline-secondary {
+    border-color: var(--border-default);
+    background: transparent;
+    color: var(--text-primary);
+  }
+}
+
+html[data-theme-style='dark-glass'],
+html[data-theme-style='light-glass-cool'],
+html[data-theme-style='light-glass-warm'],
+html[data-theme-style='light-glass-editorial'],
+html[data-theme-style='dark-glass-editorial'] {
+  @include glass2-overlays;
+}
+
+/* ── Table pagination (§6.4 + Phase 2 §3 numbered pager) ──
+   In glass2 themes Table.vue renders the numbered pager branch
+   (.glass2-pagination); the old arrow/pill rules are gone because that
+   legacy markup only renders for non-glass2 themes now. */
+@mixin glass2-pagination {
+  .pagination .current-rows,
+  .pagination .select-label {
+    @include glass2-microlabel;
+  }
+
+  .pagination .page-select {
+    border-color: var(--border-default) !important;
+    border-radius: 8px;
+    background-color: var(--surface-inset) !important;
+    color: var(--text-primary);
+  }
+
+  .pagination .glass2-page-nav {
+    @include glass2-microlabel;
+
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    padding: 6px 10px;
+    color: var(--text-secondary);
+  }
+
+  .pagination .glass2-page-nav:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
+  .pagination .glass2-page-nav:disabled {
+    cursor: default;
+    color: var(--text-disabled);
+  }
+
+  .pagination .glass2-page-number {
+    @include glass2-mono;
+
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    padding: 0 8px;
+    min-width: 28px;
+    height: 28px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+
+  .pagination .glass2-page-number:hover:not(.current) {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
+  .pagination .glass2-page-number.current {
+    cursor: default;
+    background: var(--gradient-accent);
+    color: var(--text-on-accent);
+  }
+
+  .pagination .glass2-page-ellipsis {
+    padding: 0 2px;
+    color: var(--text-disabled);
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-pagination;
+}
+
+/* ── Light-cool specifics ──
+   Variants copied from the warm theme carry pale tinted backgrounds with dark
+   foregrounds, so light chips use the variant background directly (the dark
+   currentcolor-derived tint reads as gray). Antialiasing thins dark-on-light
+   text that otherwise renders too heavy. */
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'] {
+  -webkit-font-smoothing: antialiased;
+
+  .custom-table .option:not(.option-variant) {
+    border-color: color-mix(
+      in srgb,
+      var(--option-foregroundColor, var(--text-muted)) 18%,
+      transparent
+    );
+    background: var(--option-backgroundColor, var(--surface-inset));
+  }
+}
+
+/* ── Phase 2 §2 — table cell polish ── */
+@mixin glass2-table-polish {
+  /* §2.1 Main (first data) column: semibold, primary color. The two utility
+     cells (.select-row-cell, .add-entry-cell) are each optional, so cover
+     all four layouts with sibling combinators instead of nth-child. */
+  .custom-table tbody td.select-row-cell + td.add-entry-cell + td,
+  .custom-table tbody td.select-row-cell + td:not(.add-entry-cell),
+  .custom-table tbody tr > td.add-entry-cell:first-child + td,
+  .custom-table
+    tbody
+    tr
+    > td:first-child:not(.select-row-cell):not(.add-entry-cell) {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  /* §2.2 Boolean cells (TableCell renders <Checkbox class="checkbox_click-none">):
+     true = filled --success rounded square with dark check glyph,
+     false = bordered transparent square. Selection checkboxes (plain
+     .checkbox in .select-row-cell) are deliberately not matched. */
+  .custom-table .checkbox_click-none {
+    --checkbox-background: var(--success);
+    --checkbox-foreground: var(--text-on-accent);
+
+    justify-content: center;
+    padding-top: 0;
+  }
+
+  .custom-table .checkbox_click-none:hover,
+  .custom-table .checkbox_click-none:active {
+    background: transparent;
+  }
+
+  .custom-table .checkbox_click-none .checkbox-rect {
+    rx: 6px;
+    stroke: var(--border-default);
+  }
+
+  .custom-table .checkbox_click-none .checkbox-rect.checked {
+    fill: var(--success);
+    stroke: var(--success);
+  }
+
+  /* §2.3 Empty values: em dash in --text-disabled. Only cells whose
+     .td-content is genuinely empty (null booleans) match :empty; text cells
+     always render an &nbsp; placeholder (see plan appendix). */
+  .custom-table tbody td .td-content:empty::before {
+    content: '—';
+    color: var(--text-disabled);
+  }
+
+  /* §2.4 Phones in mono (emails/phones/telegram already use --link from
+     Phase 1). */
+  .custom-table .cell-text a[href^='tel:'] {
+    @include glass2-mono;
+
+    font-size: 12.5px;
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-table-polish;
+}
+
+/* ── Phase 2 §4 — root page header + toolbar card ── */
+@mixin glass2-page-header {
+  /* Row 1 is transparent on the shell background; the Phase 1 header-card
+     chrome moves to the toolbar card below. */
+  .header-panel.is-root.glass2-root {
+    gap: 12px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    margin: 0;
+    box-shadow: none;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    /* Overridable by the `header_padding_top` / `header_padding_bottom`
+       settings (see App.vue), which are unset by default. */
+    padding: var(--HeaderPaddingTop, 14px) 20px var(--HeaderPaddingBottom, 4px);
+    width: 100%;
+  }
+
+  .glass2-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .glass2-page-header-left {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .glass2-icon-tile {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: center;
+    align-items: center;
+    border-radius: 12px;
+    background: var(--accent-tint);
+    width: 40px;
+    height: 40px;
+    color: var(--accent-300);
+    font-size: 20px;
+  }
+
+  .glass2-title-block {
+    min-width: 0;
+  }
+
+  .glass2-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .glass2-page-title {
+    margin: 0;
+    overflow: hidden;
+    color: var(--text-primary);
+    font-weight: 700;
+    /* Overridable by the `header_title_font_size` setting. */
+    font-size: var(--HeaderTitleFontSize, 24px);
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .glass2-record-count {
+    @include glass2-mono;
+
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 15px;
+  }
+
+  .glass2-page-subtitle {
+    @include glass2-microlabel;
+
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .glass2-page-header-right {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* Screens without search keep a single-row header with inline tools. */
+  .glass2-inline-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Primary CTA: gradient pill with glow (§4 row 1 right). */
+  .glass2-cta-panel .ui-button {
+    box-shadow: var(--shadow-accent-glow);
+    border: none !important;
+    border-radius: 999px !important;
+    background: var(--gradient-accent) !important;
+    padding: 0 18px;
+    height: var(--control-h-md);
+    color: var(--text-on-accent) !important;
+    font-weight: 600;
+  }
+
+  .glass2-cta-panel .ui-button:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-accent-glow-hover);
+  }
+
+  /* Search expands from the icon into a compact inset well inline. */
+  .glass2-page-header .search-panel .ui-input-group {
+    width: 240px;
+    max-width: 100%;
+  }
+
+  .glass2-page-header .search-panel .search-input {
+    border-color: var(--border-default);
+    background: var(--surface-inset);
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-page-header;
+}
+
+/* ── Phase 2 §5 — brand bar + shell layout ──
+   Z-ladder (top → bottom): overlays/modals 100050 (glass2-overlays) >
+   brand bar 120 > sticky root header 100 (glass2-header) > table fixed
+   cells 0–1 (glass2-table-fixed). The bar itself is a static flex row —
+   the page scroll container is .userview-div, so nothing scrolls past it. */
+@mixin glass2-brand-bar {
+  .glass2-brand-bar {
+    display: flex;
+    position: relative;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 16px;
+    z-index: 120;
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-card);
+    padding: 0 20px;
+    height: 52px;
+  }
+
+  /* Shell fix: .userview-upper-div inherits 100% height (scoped CSS in
+     TopLevelUserView); with the 52px bar above it must flex instead. */
+  .main-div > .userview-upper-div {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+
+  .glass2-brand {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+  }
+
+  .glass2-brand:hover {
+    text-decoration: none;
+  }
+
+  .glass2-brand-tile {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: var(--shadow-accent-glow);
+    border-radius: 9px;
+    background: var(--gradient-accent);
+    width: 28px;
+    height: 28px;
+    color: var(--text-on-accent);
+    font-weight: 800;
+    font-size: 14px;
+  }
+
+  .glass2-brand-name {
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  /* 9+ categories: horizontal scroll, no wrapping, hidden scrollbar. */
+  .glass2-brand-tabs {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    /* The scrollbar is hidden, so a fade shows that more tabs follow. */
+    padding-inline-end: 24px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    /* Mobile: brand + theme toggle + avatar only (§5). */
+    @media (max-width: 840px) {
+      display: none;
+    }
+  }
+
+  .glass2-brand-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The flex items are the popper and link wrappers, not the tabs: if they
+     shrink, the tabs overflow them and overlap instead of scrolling. */
+  .glass2-brand-tabs > * {
+    flex: none;
+  }
+
+  .glass2-brand-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    padding: 7px 12px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 13px;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+
+  .glass2-brand-tab:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+
+  .glass2-brand-tab.active {
+    background: var(--accent-tint);
+    color: var(--accent-300);
+  }
+
+  .glass2-brand-tab-chevron {
+    opacity: 0.7;
+    font-size: 14px;
+  }
+
+  .glass2-brand-dropdown {
+    min-width: 220px;
+  }
+
+  .glass2-brand-right {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  .glass2-theme-toggle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+    background: transparent;
+    width: 34px;
+    height: 34px;
+    color: var(--text-secondary);
+    font-size: 16px;
+  }
+
+  .glass2-theme-toggle:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
+  /* Avatar keeps the Phase 1 gradient-tile treatment in its new home. */
+  .glass2-brand-bar .avatar-box .placeholder-avatar {
+    border-radius: 12px !important;
+    background: var(--gradient-accent) !important;
+    color: var(--text-on-accent);
+  }
+}
+
+#app[data-theme-style='dark-glass'],
+#app[data-theme-style='light-glass-cool'],
+#app[data-theme-style='light-glass-warm'],
+#app[data-theme-style='light-glass-editorial'],
+#app[data-theme-style='dark-glass-editorial'] {
+  @include glass2-brand-bar;
+}

@@ -16,11 +16,11 @@
 </i18n>
 
 <template>
-  <b-container :style="style" fluid class="p-0">
-    <b-row class="no-gutters">
-      <b-col size="12">
+  <UiContainer :style="style" fluid class="oz:p-0!">
+    <UiRow class="layout-row--flush">
+      <UiCol size="12">
         <form class="form-entry">
-          <FormGrid v-slot="{ element }" :grid-content="blocks">
+          <FormGrid v-slot="{ element }" :grid-content="shownBlocks">
             <!-- We pass `value` here and not calculate it in `FormField`; otherwise,
                  weirdly, it gets recomputed when any value in a row changes.
             -->
@@ -28,6 +28,8 @@
               v-if="element.type === 'field'"
               :element="element"
               :row="row"
+              :row-ref="rowRef"
+              :field-key="`${entryKey}:${element.index}`"
               :value="row.values[element.index]"
               :uv="uv"
               :scope="scope"
@@ -36,54 +38,58 @@
               @goto="$emit('goto', $event)"
               @update="$emit('update', element.index, $event)"
             />
-            <b-row v-else-if="element.type === 'buttons'">
-              <b-col>
+            <UiRow v-else-if="element.type === 'buttons'">
+              <UiCol>
                 <OzmaLink
                   v-for="(subBlock, subBlockI) in element.actions"
                   :key="subBlockI"
                   :link="subBlock.link"
                   @goto="$emit('goto', $event)"
                 >
-                  <b-button :key="subBlockI" block :variant="subBlock.variant">
+                  <UiButton :key="subBlockI" block :variant="subBlock.variant">
                     {{ subBlock.name }}
-                  </b-button>
+                  </UiButton>
                 </OzmaLink>
-              </b-col>
-            </b-row>
+              </UiCol>
+            </UiRow>
           </FormGrid>
           <!-- FIXME FIXME FIXME look at permissions! -->
           <div
-            v-if="showDelete && row.mainId !== undefined"
+            v-if="showDelete && 'mainId' in row && row.mainId !== undefined"
             class="delete-block"
           >
-            <b-button variant="outline-danger" @click="$emit('delete')">
+            <UiButton variant="outline-danger" @click="$emit('delete')">
               {{ $t('delete') }}
-            </b-button>
+            </UiButton>
           </div>
 
           <div
             v-if="selectionMode && row.extra.selectionEntry !== undefined"
             class="delete-block"
           >
-            <b-button
+            <UiButton
               variant="secondary"
               @click="$emit('select', row.extra.selectionEntry)"
             >
               {{ $t('select') }}
-            </b-button>
+            </UiButton>
           </div>
         </form>
-      </b-col>
-    </b-row>
-  </b-container>
+      </UiCol>
+    </UiRow>
+  </UiContainer>
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
+import { toNative, Component, Vue, Prop } from 'vue-facing-decorator'
 import FormGrid from '@/components/form/FormGrid.vue'
 import FormField from './FormField.vue'
+import { currentFormMode, formModeAttributes } from './form_modes'
+import { visibleBlocks } from './visible_blocks'
+import type { RowRef } from '@/user_views/combined'
 import type {
   IFormCombinedUserView,
+  FormElement,
   FormGridElement,
   IFormExtendedRowCommon,
 } from '@/components/views/Form.vue'
@@ -92,17 +98,39 @@ const isNumberWithSuffix = (str: string, suffix: string): boolean =>
   str.slice(-suffix.length) === suffix &&
   !Number.isNaN(Number(str.slice(0, suffix.length)))
 
-@Component({ components: { FormGrid, FormField } })
-export default class FormEntry extends Vue {
+@Component({
+  components: { FormGrid, FormField },
+  emits: ['update', 'delete', 'goto', 'select'],
+})
+export class FormEntry extends Vue {
   @Prop({ type: Object, required: true }) uv!: IFormCombinedUserView
   @Prop({ type: Array, required: true }) blocks!: FormGridElement[]
   @Prop({ type: Object, required: true }) row!: IFormExtendedRowCommon
+  @Prop({ type: Object, required: true }) rowRef!: RowRef
+  @Prop({ type: String, required: true }) entryKey!: string
   @Prop({ type: Boolean, default: false }) locked!: boolean
   @Prop({ type: Boolean, default: false }) selectionMode!: boolean
   @Prop({ type: String, required: true }) scope!: string
   @Prop({ type: Number, required: true }) level!: number
   @Prop({ type: Boolean, default: true }) isTopLevel!: boolean
-  @Prop({ type: Boolean, default: true }) showDelete!: number
+  @Prop({ type: Boolean, default: true }) showDelete!: boolean
+
+  // `visible` may depend on the row, so cards and blocks left without a visible field
+  // are dropped per row; FormField applies the same attribute merge.
+  get shownBlocks(): FormGridElement[] {
+    const mode = currentFormMode(this.uv)
+    const viewAttrs = formModeAttributes(this.uv.attributes, mode)
+    return visibleBlocks<FormElement>(this.blocks, (element) => {
+      if (element.type !== 'field') return true
+      const attrs = {
+        ...viewAttrs,
+        ...this.row.attributes,
+        ...formModeAttributes(this.uv.columnAttributes[element.index], mode),
+        ...this.row.values[element.index]?.attributes,
+      }
+      return Boolean(attrs['visible'] ?? true)
+    })
+  }
 
   get maxWidth(): string {
     if (!this.isTopLevel) return '100%'
@@ -123,6 +151,8 @@ export default class FormEntry extends Vue {
     }
   }
 }
+
+export default toNative(FormEntry)
 </script>
 
 <style scoped>

@@ -15,16 +15,18 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop } from 'vue-property-decorator'
+import { toNative, Component, Vue, Prop } from 'vue-facing-decorator'
 import moment from 'moment'
 
-@Component
-export default class MonthsInYear extends Vue {
+@Component({ emits: ['click'] })
+export class MonthsInYear extends Vue {
   @Prop({ type: Boolean }) isCurrentYear!: boolean
 
-  private months = moment.monthsShort()
-  private currentMonth = moment().format('MMM')
+  months = moment.monthsShort()
+  currentMonth = moment().format('MMM')
 }
+
+export default toNative(MonthsInYear)
 </script>
 
 <style lang="scss" scoped>

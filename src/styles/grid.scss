@@ -1,0 +1,106 @@
+@use 'sass:map';
+@use 'sass:math';
+
+$layout-breakpoints: (
+  sm: (
+    min-width: 576px,
+    container: 540px,
+  ),
+  md: (
+    min-width: 768px,
+    container: 720px,
+  ),
+  lg: (
+    min-width: 992px,
+    container: 960px,
+  ),
+  xl: (
+    min-width: 1200px,
+    container: 1140px,
+  ),
+);
+
+.layout-container,
+.layout-col {
+  padding-inline: 15px;
+  width: 100%;
+}
+
+.layout-container {
+  margin-inline: auto;
+}
+
+.layout-col {
+  position: relative;
+}
+
+.layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline: -15px;
+}
+
+.layout-row--compact {
+  margin-inline: -5px;
+
+  > div.layout-col {
+    padding-inline: 5px;
+  }
+}
+
+.layout-row--flush {
+  margin-inline: 0;
+
+  > .layout-col {
+    padding-inline: 0;
+  }
+}
+
+@mixin layout-columns($suffix: '') {
+  .layout-col--#{$suffix}grow {
+    flex-grow: 1;
+    flex-basis: 0;
+    max-width: 100%;
+  }
+
+  .layout-col--#{$suffix}auto {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 100%;
+  }
+
+  @for $span from 1 through 12 {
+    .layout-col--#{$suffix}#{$span} {
+      $width: math.percentage(math.div($span, 12));
+
+      flex: 0 0 $width;
+      max-width: $width;
+    }
+  }
+}
+
+@include layout-columns;
+
+@each $size, $sizes in $layout-breakpoints {
+  @media (min-width: map.get($sizes, min-width)) {
+    .layout-container:where(:not(.layout-container--fluid)) {
+      max-width: map.get($sizes, container);
+    }
+
+    @include layout-columns('#{$size}-');
+  }
+}
+
+@media print {
+  @for $span from 1 through 12 {
+    @each $size in map.keys($layout-breakpoints) {
+      .layout-col--#{$size}-#{$span} {
+        $width: math.percentage(math.div(math.round($span * 8.33), 100));
+
+        float: left;
+        width: $width !important;
+        max-width: $width !important;
+      }
+    }
+  }
+}

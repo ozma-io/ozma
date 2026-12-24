@@ -20,9 +20,9 @@
 
 <template>
   <div v-if="messageHtml !== ''" class="banner-wrapper">
-    <b-alert
+    <UiAlert
       :show="messageHtml !== ''"
-      class="custom-alert mb-0"
+      class="custom-alert oz:mb-0!"
       dismissible
       @dismissed="onDismissed"
     >
@@ -51,19 +51,19 @@
 
       <template #dismiss>
         <div class="dismiss-button material-button">
-          <i class="material-icons">close</i>
+          <AppIcon name="close" />
         </div>
       </template>
-    </b-alert>
+    </UiAlert>
   </div>
 </template>
 
 <script lang="ts">
-import { Vue, Component } from 'vue-property-decorator'
+import { toNative, Vue, Component } from 'vue-facing-decorator'
 import sanitizeHtml from 'sanitize-html'
-import { namespace } from 'vuex-class'
+import { namespace } from '@/state/decorators'
 
-import { eventBus } from '@/main'
+import { eventBus } from '@/eventBus'
 import ButtonItem from '@/components/buttons/ButtonItem.vue'
 import { Button } from './buttons/buttons'
 import { CurrentSettings } from '@/state/settings'
@@ -84,7 +84,7 @@ const settings = namespace('settings')
 const auth = namespace('auth')
 
 @Component({ components: { ButtonItem } })
-export default class AlertBanner extends Vue {
+export class AlertBanner extends Vue {
   @settings.State('current') settings!: CurrentSettings
   @auth.State('current') currentAuth!: CurrentAuth | INoAuth | null
 
@@ -105,7 +105,7 @@ export default class AlertBanner extends Vue {
     return message
   }
 
-  private get messageHtml() {
+  get messageHtml() {
     return sanitize(this.message)
   }
 
@@ -136,7 +136,7 @@ export default class AlertBanner extends Vue {
     )
   }
 
-  private get contactButton(): Button {
+  get contactButton(): Button {
     const language = this.$i18n.locale
     let url = 'https://ozma.io/get-started/'
     if (['ru'].includes(language)) {
@@ -150,7 +150,7 @@ export default class AlertBanner extends Vue {
     }
   }
 
-  private get inviteButton() {
+  get inviteButton() {
     return {
       icon: 'person_add',
       caption: this.$t('invite_user').toString(),
@@ -160,7 +160,7 @@ export default class AlertBanner extends Vue {
     }
   }
 
-  private get signUpButton() {
+  get signUpButton() {
     const language = this.$i18n.locale
     const url = `https://onboard.ozma.io/${Api.instanceName}/${language}`
     return {
@@ -176,6 +176,8 @@ export default class AlertBanner extends Vue {
     this.refreshKey++ // To refresh `message` computated property
   }
 }
+
+export default toNative(AlertBanner)
 </script>
 
 <style lang="scss" scoped>
@@ -200,14 +202,12 @@ export default class AlertBanner extends Vue {
     padding-right: 3rem;
   }
 
-  ::v-deep {
-    .close {
-      opacity: 1;
-      padding: 1rem 3rem;
+  :deep(.ui-alert-close) {
+    opacity: 1;
+    padding: 1rem 3rem;
 
-      @include mobile {
-        padding: 0.75rem;
-      }
+    @include mobile {
+      padding: 0.75rem;
     }
   }
 }
@@ -218,10 +218,10 @@ export default class AlertBanner extends Vue {
   align-items: center;
   opacity: 1;
   border-radius: 50%;
-  background-color: #eef2fb;
+  background-color: var(--default-backgroundDarker1Color);
   width: 1.75rem;
   height: 1.75rem;
-  color: #777c87;
+  color: var(--default-foregroundDarkerColor);
 }
 
 .content-wrapper {
@@ -251,11 +251,9 @@ export default class AlertBanner extends Vue {
     text-decoration: none;
   }
 
-  ::v-deep {
-    .btn {
-      padding: 0.5rem 1rem;
-      font-size: 0.75rem;
-    }
+  :deep(.ui-button) {
+    padding: 0.5rem 1rem;
+    font-size: 0.75rem;
   }
 }
 </style>

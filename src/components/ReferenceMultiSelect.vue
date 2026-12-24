@@ -42,9 +42,10 @@
       :autofocus="autofocus"
       show-filter
       :loading-state="loadingState"
-      :process-filter="(f) => processFilter(f)"
+      :process-filter="processFilter"
       :compact-mode="compactMode"
       :option-color-variant-attribute="optionColorVariantAttribute"
+      :option-variant-mapping="optionVariantMapping"
       @update:value="updateValue"
       @add-value="addValue"
       @remove-value="removeValue"
@@ -53,6 +54,7 @@
       @load-more="loadMore"
       @popup-opened="$emit('popup-opened')"
       @popup-closed="onPopupClosed"
+      @escape="$emit('escape')"
     >
       <template #option="select">
         <div class="option-wrapper">
@@ -62,14 +64,15 @@
             :link="select.option.value.link"
             @goto="$emit('goto', $event)"
           >
-            <i class="material-icons rounded-circle md-14 open-modal-button">
-              {{ iconValue(select.option.value.link.target) }}
-            </i>
+            <AppIcon
+              class="oz:rounded-[50%]! md-14 open-modal-button"
+              :name="iconValue(select.option.value.link.target)"
+            />
           </OzmaLink>
 
           <!-- eslint-disable vue/no-v-html -->
           <span
-            v-b-tooltip.hover.d1000.right.noninteractive="{
+            v-tooltip.hover.d1000.right.noninteractive="{
               title: select.option.label,
               disabled: $isMobile,
             }"
@@ -88,26 +91,28 @@
           class="action-button"
           @click="beginSelect(action)"
         >
-          <i class="material-icons md-18"> add </i>
+          <AppIcon class="md-18" name="add" />
           {{ action.name }}
         </button>
       </template>
       <template #qrcode-button>
-        <b-input-group-append v-if="qrcodeInput">
-          <b-button variant="outline-info" class="with-material-icon">
-            <i class="material-icons qr_code" @click="openQRCodeScanner()">
-              qr_code_2
-            </i>
-          </b-button>
-        </b-input-group-append>
+        <UiInputAppend v-if="qrcodeInput">
+          <UiButton variant="outline-info" class="with-material-icon">
+            <AppIcon
+              class="qr_code"
+              name="qr_code_2"
+              @click="openQRCodeScanner()"
+            />
+          </UiButton>
+        </UiInputAppend>
       </template>
     </MultiSelect>
     <div
       v-else
-      class="loading-box border rounded p-1 d-flex justify-content-center align-items-center"
+      class="loading-box oz:[border:1px_solid_var(--MainBorderColor)]! oz:rounded-[.25rem]! oz:p-1! oz:flex! oz:justify-center! oz:items-center!"
     >
       <div
-        class="spinner-border spinner-border-sm"
+        class="ui-spinner ui-spinner--sm"
         style="
           border-color: var(--cell-foregroundDarkerColor);
           border-right-color: transparent;
@@ -124,16 +129,18 @@
 </template>
 
 <script lang="ts">
-import { Component, Prop, Watch } from 'vue-property-decorator'
-import { mixins } from 'vue-class-component'
+import { toNative, Component, Prop, Watch } from 'vue-facing-decorator'
 
 import type {
+  IFieldRef,
   IEntityRef,
+  IViewExprResult,
   RowId,
   SchemaName,
   ValueType,
 } from '@ozma-io/ozmadb-js/client'
 import { Debounce } from 'vue-debounce-decorator'
+import { toast } from '@/components/ui/overlays/services'
 import {
   ISelectOption,
   default as MultiSelect,
@@ -157,6 +164,16 @@ import type { EntriesRef } from '@/state/entries'
 import type { ScopeName } from '@/state/staging_changes'
 import QRCodeScannerModal from '@/components/qrcode/QRCodeScannerModal.vue'
 import type { ColorVariantAttribute } from '@/utils_colors'
+import {
+  colorVariantFromAttribute,
+  extractOptionVariantCase,
+} from '@/utils_colors'
+import {
+  getEntityFieldAttributes,
+  getFieldAttributes,
+} from '@/field_attributes'
+import { dedupedInPage } from '@/session_cache'
+import type { IConvertedBoundMapping } from '@/user_views/combined'
 import { UserString, isOptionalUserString } from '@/state/translations'
 
 export interface ICombinedReferenceValue {
@@ -190,13 +207,23 @@ export interface IReferenceValue {
 }
 
 @Component({
+  emits: [
+    'add-value',
+    'clear-values',
+    'escape',
+    'goto',
+    'popup-closed',
+    'popup-opened',
+    'remove-index',
+    'update:value',
+  ],
   components: {
     MultiSelect,
     SelectUserView,
     QRCodeScannerModal,
   },
 })
-export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
+export class ReferenceMultiSelect extends BaseEntriesView {
   @Prop({ required: true }) value!: IReferenceValue | IReferenceValue[] | null
   @Prop({ type: Boolean, default: false }) single!: boolean
   @Prop({ type: Boolean, default: false }) required!: boolean
@@ -215,11 +242,339 @@ export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
   @Prop({ validator: isOptionalUserString }) label!: UserString | undefined
   @Prop({ type: Boolean, default: false }) compactMode!: boolean
   @Prop({ type: Object }) optionColorVariantAttribute!: ColorVariantAttribute
+  @Prop({ type: Object }) optionVariantMapping!:
+    | IConvertedBoundMapping
+    | undefined
+  @Prop({ type: Object }) referencingField!: IFieldRef | undefined
 
   selectedView: IQuery | null = null
+  private fallbackVariantById: Record<number, unknown> = {}
+  private fallbackVariantByPunExact: Record<string, unknown> = {}
+  private fallbackVariantByPunContains: Array<{
+    variant: unknown
+    needles: string[]
+  }> = []
+  private fallbackVariantDefault: unknown = undefined
+  private entityFallbackVariantById: Record<number, unknown> = {}
+  private entityVariantCandidates: Array<{
+    fieldName: string
+    expression: string
+  }> | null = null
+  private entityVariantIdsKey: string | null = null
+
+  mounted() {
+    void this.loadFallbackOptionVariantMapping()
+    void this.loadEntityFallbackOptionVariants()
+  }
+
+  @Watch('referencingField', { immediate: true })
+  onReferencingFieldChanged() {
+    void this.loadFallbackOptionVariantMapping()
+    void this.loadEntityFallbackOptionVariants()
+  }
+
+  @Watch('referenceEntity', { immediate: true, deep: true })
+  onReferenceEntityChanged() {
+    this.entityVariantCandidates = null
+    this.entityFallbackVariantById = {}
+    this.entityVariantIdsKey = null
+    void this.loadEntityFallbackOptionVariants()
+  }
+
+  @Watch('currentEntries')
+  onCurrentEntriesChanged() {
+    void this.loadEntityFallbackOptionVariants()
+  }
+
+  @Watch('entriesOptions', { immediate: true, deep: true })
+  onEntriesOptionsChanged() {
+    void this.loadEntityFallbackOptionVariants()
+  }
+
+  private parseCaseOptionVariants(attributesText: string): void {
+    this.fallbackVariantById = {}
+    this.fallbackVariantByPunExact = {}
+    this.fallbackVariantByPunContains = []
+    this.fallbackVariantDefault = undefined
+
+    const caseBody = extractOptionVariantCase(attributesText)
+    if (caseBody === null) {
+      const staticMatch = attributesText.match(
+        /option_variant\s*=\s*'([^']+)'/im,
+      )
+      if (staticMatch) {
+        this.fallbackVariantDefault = staticMatch[1]
+      }
+      return
+    }
+
+    const inMatches = caseBody.matchAll(
+      /WHEN[\s\S]*?\bIN\s*\(([^)]*)\)\s*THEN\s*'([^']+)'/gim,
+    )
+    for (const match of inMatches) {
+      const idsRaw = match[1]
+      const variant = match[2]
+      const ids = idsRaw
+        .split(',')
+        .map((part) => Number.parseInt(part.trim(), 10))
+        .filter((id) => Number.isFinite(id))
+      for (const id of ids) {
+        this.fallbackVariantById[id] = variant
+      }
+    }
+
+    const equalsMatches = caseBody.matchAll(
+      /WHEN[\s\S]*?=\s*(-?\d+)\s*THEN\s*'([^']+)'/gim,
+    )
+    for (const match of equalsMatches) {
+      const id = Number.parseInt(match[1], 10)
+      if (Number.isFinite(id)) {
+        this.fallbackVariantById[id] = match[2]
+      }
+    }
+
+    const equalsStringMatches = caseBody.matchAll(
+      /WHEN[\s\S]*?=\s*'([^']+)'\s*THEN\s*'([^']+)'/gim,
+    )
+    for (const match of equalsStringMatches) {
+      const value = match[1].toLowerCase()
+      this.fallbackVariantByPunExact[value] = match[2]
+    }
+
+    const elseMatch = caseBody.match(/ELSE\s*'([^']+)'/im)
+    if (elseMatch) {
+      this.fallbackVariantDefault = elseMatch[1]
+    }
+    if (this.fallbackVariantDefault === undefined) {
+      const isNotNullMatch = caseBody.match(
+        /WHEN[\s\S]*?\bIS\s+NOT\s+NULL\s*THEN\s*'([^']+)'/im,
+      )
+      if (isNotNullMatch) {
+        this.fallbackVariantDefault = isNotNullMatch[1]
+      }
+    }
+
+    const whenThenMatches = caseBody.matchAll(
+      /WHEN\s*([\s\S]*?)\s*THEN\s*'([^']+)'/gim,
+    )
+    for (const match of whenThenMatches) {
+      const condition = match[1]
+      const variant = match[2]
+      const needles = Array.from(condition.matchAll(/like\s*'%([^%']+)%'/gim))
+        .map((m) => m[1].toLowerCase())
+        .filter((s) => s.length > 0)
+
+      if (needles.length > 0) {
+        this.fallbackVariantByPunContains.push({ variant, needles })
+      }
+    }
+  }
+
+  private async loadFallbackOptionVariantMapping() {
+    if (!this.referencingField) {
+      this.fallbackVariantById = {}
+      this.fallbackVariantDefault = undefined
+      return
+    }
+
+    try {
+      const attributesText = await getFieldAttributes(this.referencingField)
+      if (attributesText !== null) {
+        this.parseCaseOptionVariants(attributesText)
+      }
+    } catch (e) {
+      // Best-effort fallback path; ignore and keep default option styling.
+      console.warn('Failed to load fallback option variants', e)
+      this.fallbackVariantById = {}
+      this.fallbackVariantDefault = undefined
+    }
+  }
+
+  private extractOptionVariantExpression(
+    attributesText: string,
+  ): string | null {
+    const caseExpression = extractOptionVariantCase(attributesText)
+    if (caseExpression !== null) {
+      return caseExpression
+    }
+
+    const simpleStringMatch = attributesText.match(
+      /option_variant\s*=\s*'([^']+)'/im,
+    )
+    if (simpleStringMatch) {
+      return `'${simpleStringMatch[1]}'`
+    }
+
+    return null
+  }
+
+  private async loadEntityVariantCandidates(): Promise<
+    Array<{ fieldName: string; expression: string }>
+  > {
+    if (this.entityVariantCandidates !== null) {
+      return this.entityVariantCandidates
+    }
+
+    const { rows } = await getEntityFieldAttributes(this.referenceEntity)
+
+    const candidates: Array<{ fieldName: string; expression: string }> = []
+    for (const { fieldName, attributes } of rows) {
+      // The shared loader fetches every attribute row for the entity; narrow it down
+      // here instead of with an ILIKE in the query.
+      if (!/option_variant/i.test(attributes)) {
+        continue
+      }
+      const expression = this.extractOptionVariantExpression(attributes)
+      if (expression) {
+        candidates.push({ fieldName, expression })
+      }
+    }
+
+    this.entityVariantCandidates = candidates
+    return candidates
+  }
+
+  private getCurrentOptionIds(): number[] {
+    if (!this.currentEntries) {
+      return []
+    }
+
+    return Object.keys(this.currentEntries.entries)
+      .map((rawId) => Number.parseInt(rawId, 10))
+      .filter((id) => Number.isFinite(id))
+  }
+
+  private scoreCandidateFieldName(fieldName: string): number {
+    const lower = fieldName.toLowerCase()
+    if (lower === 'class_type') return 4
+    if (lower.endsWith('_status') || lower === 'status') return 3
+    if (lower.endsWith('_stage') || lower === 'stage') return 2
+    if (lower.endsWith('_type') || lower === 'type') return 1
+    return 0
+  }
+
+  private async loadEntityFallbackOptionVariants() {
+    const ids = this.getCurrentOptionIds()
+    if (ids.length === 0) {
+      this.entityFallbackVariantById = {}
+      this.entityVariantIdsKey = null
+      return
+    }
+
+    const idsKey = ids
+      .slice()
+      .sort((a, b) => a - b)
+      .join(',')
+    if (this.entityVariantIdsKey === idsKey) {
+      return
+    }
+
+    try {
+      const candidates = await this.loadEntityVariantCandidates()
+      if (candidates.length === 0) {
+        this.entityFallbackVariantById = {}
+        this.entityVariantIdsKey = idsKey
+        return
+      }
+
+      const view = `"${this.referenceEntity.schema}"."${this.referenceEntity.name}"`
+      const sortedCandidates = [...candidates].sort((a, b) => {
+        return (
+          this.scoreCandidateFieldName(b.fieldName) -
+          this.scoreCandidateFieldName(a.fieldName)
+        )
+      })
+
+      const evaluatedCandidates = await Promise.all(
+        sortedCandidates.map(async (candidate, index) => {
+          const query = `
+{ $ids array(int) }:
+SELECT id, (${candidate.expression}) AS variant
+FROM ${view}
+WHERE id = ANY($ids)
+`
+
+          try {
+            // Every reference select on the form evaluates the same candidates over the
+            // same ids, so share one request between them instead of firing ten.
+            const res = (await dedupedInPage(
+              `option_variants:${query}:${idsKey}`,
+              () =>
+                this.$store.dispatch(
+                  'callApi',
+                  {
+                    func: (api: any) =>
+                      api.getAnonymousUserView(query, { ids }),
+                  },
+                  { root: true },
+                ),
+            )) as IViewExprResult
+
+            const variantsById: Record<number, unknown> = {}
+            let nonNullCount = 0
+            const distinctValues = new Set<string>()
+
+            for (const row of res.result.rows) {
+              const id = Number(row.values[0]?.value)
+              if (!Number.isFinite(id)) continue
+              const value = row.values[1]?.value
+              variantsById[id] = value
+              if (value !== null && value !== undefined) {
+                nonNullCount += 1
+                distinctValues.add(String(value))
+              }
+            }
+
+            return {
+              index,
+              score:
+                nonNullCount * 1000 +
+                distinctValues.size * 10 +
+                this.scoreCandidateFieldName(candidate.fieldName),
+              variantsById,
+            }
+          } catch (e) {
+            console.warn(
+              `Failed to evaluate entity option_variant candidate ${candidate.fieldName}`,
+              e,
+            )
+            return null
+          }
+        }),
+      )
+
+      const validCandidates = evaluatedCandidates.filter(
+        (
+          x,
+        ): x is {
+          index: number
+          score: number
+          variantsById: Record<number, unknown>
+        } => x !== null,
+      )
+      const bestCandidate = validCandidates.reduce<{
+        index: number
+        score: number
+        variantsById: Record<number, unknown>
+      } | null>((best, current) => {
+        if (!best) return current
+        if (current.score > best.score) return current
+        if (current.score === best.score && current.index < best.index)
+          return current
+        return best
+      }, null)
+
+      this.entityFallbackVariantById = bestCandidate?.variantsById ?? {}
+      this.entityVariantIdsKey = idsKey
+    } catch (e) {
+      console.warn('Failed to load entity fallback option variants', e)
+      this.entityFallbackVariantById = {}
+      this.entityVariantIdsKey = idsKey
+    }
+  }
 
   openQRCodeScanner() {
-    ;(this.$refs.scanner as QRCodeScannerModal).scan()
+    ;(this.$refs.scanner as InstanceType<typeof QRCodeScannerModal>).scan()
   }
 
   @Watch('value', { immediate: true })
@@ -239,6 +594,12 @@ export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
       if (neededValues.length === 0) return
       void this.fetchEntriesByIds(this.entries, neededValues)
     }
+  }
+
+  // Without this a value outside of the options view keeps the select in
+  // the loading state after a reload: its pun is never requested again.
+  protected onEntriesReset() {
+    this.loadPun()
   }
 
   /* @Watch("entries")
@@ -274,13 +635,80 @@ export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
     return this.homeSchema ? { homeSchema: this.homeSchema } : undefined
   }
 
+  private getVariantFromRawEntries(id: RowId, pun: string): unknown {
+    const rawEntries = this.optionVariantMapping?.rawEntries
+    if (!rawEntries) return undefined
+
+    for (const entry of rawEntries) {
+      const when = entry.when
+      if (when === id || String(when) === String(id) || when === pun) {
+        return entry.value
+      }
+
+      if (typeof when === 'object' && when !== null) {
+        const whenObj = when as Record<string, unknown>
+        const whenValue = whenObj['value'] ?? whenObj['id']
+        const whenPun = whenObj['pun']
+
+        if (
+          whenValue === id ||
+          String(whenValue) === String(id) ||
+          whenValue === pun ||
+          whenPun === pun
+        ) {
+          return entry.value
+        }
+      }
+    }
+
+    return undefined
+  }
+
+  private getVariantFromPunFallback(pun: string): unknown {
+    const lowerPun = pun.toLowerCase()
+    const exact = this.fallbackVariantByPunExact[lowerPun]
+    if (exact !== undefined) {
+      return exact
+    }
+    for (const rule of this.fallbackVariantByPunContains) {
+      if (rule.needles.some((needle) => lowerPun.includes(needle))) {
+        return rule.variant
+      }
+    }
+    return undefined
+  }
+
   makeOption(id: RowId, pun: string): ReferenceSelectOption {
+    const variantEntries = this.optionVariantMapping?.entries
+    const numericId =
+      typeof id === 'number' ? id : Number.parseInt(String(id), 10)
+    const fallbackVariant =
+      (Number.isFinite(numericId)
+        ? this.fallbackVariantById[numericId]
+        : undefined) ??
+      this.getVariantFromPunFallback(pun) ??
+      this.fallbackVariantDefault
+    const rawVariant =
+      variantEntries?.[id] ??
+      variantEntries?.[String(id)] ??
+      variantEntries?.[pun] ??
+      this.getVariantFromRawEntries(id, pun) ??
+      fallbackVariant ??
+      (Number.isFinite(numericId)
+        ? this.entityFallbackVariantById[numericId]
+        : undefined) ??
+      this.optionVariantMapping?.default
+    const colorVariant =
+      rawVariant !== undefined
+        ? colorVariantFromAttribute(rawVariant)
+        : undefined
     return {
       label: pun,
       value: {
         id,
         link: attrToLinkRef(this.linkAttr, id, this.linkOpts),
       },
+      colorVariant,
     }
   }
 
@@ -395,7 +823,7 @@ export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
   }
 
   makeToast(message: string) {
-    this.$bvToast.toast(message, {
+    toast(message, {
       title: this.$t('error').toString(),
       variant: 'danger',
       solid: true,
@@ -484,6 +912,8 @@ export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
     void this.fetchEntries(this.entries, filter, 20)
   }
 }
+
+export default toNative(ReferenceMultiSelect)
 </script>
 
 <style lang="scss" scoped>
@@ -497,7 +927,7 @@ export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
   width: 100%;
   color: #2361ff;
   &:hover {
-    background-color: #eff6ff;
+    background-color: var(--default-backgroundDarker1Color);
   }
 }
 
@@ -534,10 +964,14 @@ export default class ReferenceMultiSelect extends mixins(BaseEntriesView) {
 }
 
 .option-text {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   line-height: 1.1rem;
   text-align: left;
   text-overflow: ellipsis;
+  white-space: nowrap;
 
   &.no-label {
     opacity: 0.5;

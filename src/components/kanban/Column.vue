@@ -27,19 +27,19 @@
           {{ title ?? '. . .' }}
         </span>
         <span
-          v-b-tooltip.hover.d1000.noninteractive
+          v-tooltip.hover.d1000.noninteractive
           class="column_header__count"
           :title="$t('count_tooltip')"
         >
           {{ cardCount }}
         </span>
         <span class="column_controls" data-dragscroll>
-          <i
+          <AppIcon
             v-if="createButton"
-            class="material-icons material-button add-button"
+            class="material-button add-button"
+            name="add"
             @click="$emit('create')"
-            >add</i
-          >
+          />
         </span>
       </div>
     </div>
@@ -51,7 +51,7 @@
          https://github.com/SortableJS/Vue.Draggable/pull/1085 -->
     <draggable
       class="column_body"
-      :group="{ name: $parent.uid, put: true }"
+      :group="{ name: groupName, put: true }"
       ghost-class="card_dragging_ghost"
       chosen-class="card_dragging_chosen"
       drag-class="card_dragging_drag"
@@ -63,37 +63,38 @@
       draggable=".card-container"
       handle=".handle"
       :style="[{ width }, colorVariables]"
-      :value="shownCards"
+      :model-value="shownCards"
+      item-key="key"
       :disabled="!allowDragging"
       @start="onDragStart"
       @end="onDragEnd"
       @change="onChange"
     >
-      <Card
-        v-for="(card, cardIndex) in shownCards"
-        :key="card.key"
-        :background-color="card.backgroundColor"
-        :color-variant-attribute="card.colorVariant"
-        :class="[
-          {
-            handle: !$isMobile,
-          },
-        ]"
-      >
-        <div
+      <template #item="{ element: card, index: cardIndex }">
+        <Card
+          :background-color="card.backgroundColor"
+          :color-variant-attribute="card.colorVariant"
           :class="[
-            'mob-handle',
             {
-              handle: $isMobile,
+              handle: !$isMobile,
             },
           ]"
-        />
-        <slot
-          name="card"
-          :dragged="cardIndex === draggedIndex"
-          :card="card.card"
-        />
-      </Card>
+        >
+          <div
+            :class="[
+              'mob-handle',
+              {
+                handle: $isMobile,
+              },
+            ]"
+          />
+          <slot
+            name="card"
+            :dragged="cardIndex === draggedIndex"
+            :card="card.card"
+          />
+        </Card>
+      </template>
       <template #footer>
         <InfiniteLoading
           spinner="spiral"
@@ -120,9 +121,11 @@
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop } from 'vue-property-decorator'
-import InfiniteLoading, { StateChanger } from 'vue-infinite-loading'
+import { toNative, Vue, Component, Prop } from 'vue-facing-decorator'
 import draggable from 'vuedraggable'
+import InfiniteLoading, {
+  type StateChanger,
+} from '@/components/common/InfiniteLoading.vue'
 
 import Card from '@/components/kanban/Card.vue'
 import { nextRender } from '@/utils'
@@ -137,8 +140,12 @@ export interface ICard<CardT> {
 
 const showStep = 10
 
-@Component({ components: { Card, draggable, InfiniteLoading } })
-export default class KanbanColumn extends Vue {
+@Component({
+  emits: ['add', 'create', 'drag-end', 'drag-start', 'move', 'remove'],
+  components: { Card, draggable, InfiniteLoading },
+})
+export class KanbanColumn extends Vue {
+  @Prop({ type: String, required: true }) groupName!: string
   @Prop({ type: Array, required: true }) cards!: ICard<unknown>[]
   @Prop({ required: true }) title!: string | null
   @Prop({ type: Boolean, default: false }) createButton!: boolean
@@ -147,10 +154,10 @@ export default class KanbanColumn extends Vue {
   @Prop({ type: String, default: 'none' }) backgroundColor!: string
   @Prop({ type: Boolean, default: false }) allowDragging!: string
 
-  private draggedIndex: number | null = null
+  draggedIndex: number | null = null
   private shownCardsLength = 0
 
-  private updateShownCardsLength(ev: StateChanger) {
+  updateShownCardsLength(ev: StateChanger) {
     this.shownCardsLength = Math.min(
       this.shownCardsLength + showStep,
       this.cards.length,
@@ -167,7 +174,7 @@ export default class KanbanColumn extends Vue {
     return this.shownCardsLength >= this.cards.length
   }
 
-  private get shownCards() {
+  get shownCards() {
     return this.cards.slice(0, this.shownCardsLength)
   }
 
@@ -182,12 +189,12 @@ export default class KanbanColumn extends Vue {
     return this.cards.length > 0 ? `${this.cards.length}` : ''
   }
 
-  private onDragStart(evt: any) {
+  onDragStart(evt: any) {
     this.draggedIndex = evt.oldIndex
     this.$emit('drag-start', evt.oldIndex)
   }
 
-  private onDragEnd() {
+  onDragEnd() {
     // On slow browsers `dragging` is unset too fast, which causes disabled links in draggable to be clicked.
     void nextRender().then(() => {
       this.draggedIndex = null
@@ -195,7 +202,7 @@ export default class KanbanColumn extends Vue {
     })
   }
 
-  private onChange(event: any) {
+  onChange(event: any) {
     if ('added' in event) {
       this.$emit('add', event.added.element.card, event.added.newIndex)
     } else if ('moved' in event) {
@@ -210,6 +217,8 @@ export default class KanbanColumn extends Vue {
     }
   }
 }
+
+export default toNative(KanbanColumn)
 </script>
 
 <style lang="scss" scoped>
@@ -290,7 +299,7 @@ export default class KanbanColumn extends Vue {
   color: var(--kanban-foregroundDarkerColor);
 }
 
-::v-deep .card_dragging_ghost {
+:deep(.card_dragging_ghost) {
   border-width: 0;
   border-radius: 0.25rem;
   background-color: var(--kanban-backgroundDarker2Color, #ddd) !important;

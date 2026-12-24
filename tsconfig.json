@@ -11,9 +11,9 @@
       "@/*": ["*"]
     },
     "strict": true,
+    "skipLibCheck": true,
     "esModuleInterop": true,
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
     "forceConsistentCasingInFileNames": true
   },
   "include": [

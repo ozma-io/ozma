@@ -1,0 +1,199 @@
+:root {
+  --ui-focus-border: #80bdff;
+  --ui-focus-ring: rgb(0 123 255 / 25%);
+  --ui-link: #007bff;
+  --ui-link-hover: #0056b3;
+  --ui-neutral-text: #212529;
+  --ui-font: -apple-system, 'BlinkMacSystemFont', 'SF Pro Text',
+    'SF Pro Display', 'Inter', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial',
+    sans-serif;
+  --ui-monospace: 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas',
+    'Liberation Mono', 'Courier New', monospace;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  line-height: 1.15;
+  font-family: sans-serif;
+}
+
+body {
+  margin: 0;
+  background-color: #fff;
+  color: var(--ui-neutral-text);
+  font: 400 1rem / 1.5 var(--ui-font);
+  text-align: left;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 2.5rem;
+}
+
+h2 {
+  font-size: 2rem;
+}
+
+h3 {
+  font-size: 1.75rem;
+}
+
+h4 {
+  font-size: 1.5rem;
+}
+
+h5 {
+  font-size: 1.25rem;
+}
+
+h6 {
+  font-size: 1rem;
+}
+
+label,
+dd {
+  margin-bottom: 0.5rem;
+}
+
+p,
+ol,
+ul,
+dl,
+blockquote,
+pre,
+figure {
+  margin: 0 0 1rem;
+}
+
+ol ol,
+ol ul,
+ul ol,
+ul ul {
+  margin-bottom: 0;
+}
+
+b,
+strong,
+dt {
+  font-weight: bolder;
+}
+
+a {
+  background-color: transparent;
+  color: var(--ui-link);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ui-link-hover);
+    text-decoration: underline;
+  }
+}
+
+a:not([href], [class]) {
+  color: inherit;
+  text-decoration: none;
+}
+
+pre {
+  overflow: auto;
+}
+
+pre,
+code,
+kbd,
+samp {
+  font-family: var(--ui-monospace);
+}
+
+img,
+svg {
+  vertical-align: middle;
+}
+
+svg {
+  overflow: hidden;
+}
+
+hr {
+  box-sizing: content-box;
+  height: 0;
+  overflow: visible;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th {
+  text-align: inherit;
+}
+
+caption {
+  padding-block: 0.75rem;
+  caption-side: bottom;
+  color: #6c757d;
+  text-align: left;
+}
+
+label {
+  display: inline-block;
+}
+
+button,
+input,
+select,
+optgroup,
+textarea {
+  margin: 0;
+  font: inherit;
+}
+
+button,
+select {
+  text-transform: none;
+}
+
+button:not(:disabled),
+[role='button'],
+summary {
+  cursor: pointer;
+}
+
+button:focus:not(:focus-visible),
+[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+legend {
+  display: block;
+  margin-bottom: 0.5rem;
+  width: 100%;
+  font-size: 1.5rem;
+}
+
+textarea {
+  overflow: auto;
+  resize: vertical;
+}
+
+template,
+[hidden] {
+  display: none !important;
+}

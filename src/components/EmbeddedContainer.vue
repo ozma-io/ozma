@@ -10,14 +10,35 @@
 </template>
 
 <script lang="ts">
-import { Vue, Prop, Watch, Component } from 'vue-property-decorator'
+import { toRaw } from 'vue'
+import { toNative, Vue, Prop, Watch, Component } from 'vue-facing-decorator'
 import * as Embedded from '@ozma-io/ozma-embedded'
 
-import { namespace } from 'vuex-class'
+import { namespace } from '@/state/decorators'
 import { Link, HrefTargetType, attrToQueryLink, linkHandler } from '../links'
 import { CurrentAuth, INoAuth } from '@/state/auth'
 
 type SupportedVecrsion = 0 | 1
+
+// postMessage copies messages with structured clone, which cannot copy Vue's
+// reactive proxies, so a control value from the store made it throw. Returns
+// the same data with every proxy replaced by the raw object it wraps.
+const toCloneable = (value: unknown): unknown => {
+  const raw = toRaw(value)
+  if (Array.isArray(raw)) {
+    return raw.map(toCloneable)
+  }
+  if (
+    typeof raw === 'object' &&
+    raw !== null &&
+    Object.getPrototypeOf(raw) === Object.prototype
+  ) {
+    return Object.fromEntries(
+      Object.entries(raw).map(([key, item]) => [key, toCloneable(item)]),
+    )
+  }
+  return raw
+}
 
 type HandlerResult = { result: unknown } | { error: unknown; message: string }
 
@@ -60,8 +81,8 @@ const convertLink = (rawLink: Embedded.Link): Link | null => {
 
 const auth = namespace('auth')
 
-@Component
-export default class EmbeddedContainer extends Vue {
+@Component({ emits: ['goto', 'update:height', 'update:value'] })
+export class EmbeddedContainer extends Vue {
   @auth.State('current') currentAuth!: CurrentAuth | INoAuth | null
   @Prop({ type: String }) src!: string | undefined
   @Prop({ type: String }) srcdoc!: string | undefined
@@ -209,7 +230,7 @@ export default class EmbeddedContainer extends Vue {
     /* eslint-enable @typescript-eslint/unbound-method */
   }
 
-  private destroyed() {
+  private unmounted() {
     /* eslint-disable @typescript-eslint/unbound-method */
     window.removeEventListener('message', this.iframeEventHandler)
     /* eslint-enable @typescript-eslint/unbound-method */
@@ -217,7 +238,7 @@ export default class EmbeddedContainer extends Vue {
 
   private sendMessage(message: unknown) {
     const ref = this.$refs.iframe as HTMLIFrameElement | undefined
-    ref?.contentWindow?.postMessage(message, '*')
+    ref?.contentWindow?.postMessage(toCloneable(message), '*')
   }
 
   private sendUpdateValue() {
@@ -317,6 +338,8 @@ export default class EmbeddedContainer extends Vue {
     }
   }
 }
+
+export default toNative(EmbeddedContainer)
 </script>
 
 <style lang="scss" scoped>

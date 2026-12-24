@@ -1,72 +1,61 @@
-import Vue from 'vue'
+import { defineComponent, h, type PropType } from 'vue'
 import { redirectClick } from '@ozma-io/ozma-embedded'
 
-import { vueEmit } from '@/utils'
 import { Link, linkHandler, ILinkHandlerParams } from '@/links'
 
-export default Vue.component('OzmaLink', {
-  functional: true,
+export default defineComponent({
+  name: 'OzmaLink',
   props: {
-    link: { type: Object, default: null },
-    noHref: { type: Boolean, default: false },
-    disabled: { type: Boolean, default: false },
+    link: { type: Object as PropType<Link>, default: null },
+    noHref: Boolean,
+    disabled: Boolean,
+    interceptClick: Function as PropType<
+      (event: MouseEvent, navigate: () => void) => void
+    >,
   },
-  render: (createElement, context) => {
-    const link = context.props.link as Link | null
+  emits: ['goto', 'click'],
+  setup(props, { emit, slots }) {
+    return () => {
+      if (props.link === null) {
+        return h(
+          'span',
+          { onClick: (event: MouseEvent) => emit('click', event) },
+          slots.default?.(),
+        )
+      }
 
-    if (link === null) {
-      return createElement(
-        'span',
-        {
-          ...context.data,
-        },
-        context.children,
-      )
-    }
-
-    const linkHandlerParams: ILinkHandlerParams = {
-      goto: (event) => vueEmit(context, 'goto', event),
-    }
-
-    const handler = linkHandler(link, linkHandlerParams)
-
-    const onHandlers = {
-      click: (e: MouseEvent) => {
-        if (
-          context.props.disabled ||
-          !redirectClick(e, handler.href === null)
-        ) {
+      const params: ILinkHandlerParams = {
+        goto: (event) => emit('goto', event),
+      }
+      const handler = linkHandler(props.link, params)
+      const onClick = (event: MouseEvent) => {
+        if (props.disabled || !redirectClick(event, handler.href === null)) {
           return
         }
-        e.preventDefault()
-        vueEmit(context, 'click')
-        void handler.handler()
-      },
-    }
+        event.preventDefault()
+        const navigate = () => {
+          emit('click')
+          void handler.handler()
+        }
+        if (props.interceptClick) {
+          props.interceptClick(event, navigate)
+        } else {
+          navigate()
+        }
+      }
 
-    if (!context.props.noHref && handler.href !== null) {
-      return createElement(
-        'a',
-        {
-          ...context.data,
-          attrs: {
-            href: handler.href,
-            target: handler.target,
-            rel: 'noopener',
-          },
-          on: onHandlers,
-        },
-        context.children,
-      )
-    } else {
-      return createElement(
-        'span',
-        {
-          ...context.data,
-          on: onHandlers,
-        },
-        context.children,
-      )
+      return !props.noHref && handler.href !== null
+        ? h(
+            'a',
+            {
+              href: handler.href,
+              target: handler.target,
+              rel: 'noopener',
+              onClick,
+            },
+            slots.default?.(),
+          )
+        : h('span', { onClick }, slots.default?.())
     }
   },
 })

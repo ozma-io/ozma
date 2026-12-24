@@ -7,7 +7,9 @@
             "invalid_uv": "Nested user view rows should be JSON objects with 'ref' and 'args' defined",
             "iframe_no_markup": "Iframe requires `iframe_markup`, `iframe_src` or `iframe_srcdoc` attribute",
             "data_will_load_after_save": "Data will load after save",
-            "select_view": "Add in modal window"
+            "select_view": "Add in modal window",
+            "invalid_value": "Enter a valid value",
+            "required_value": "Enter a value"
         },
         "ru": {
             "yes": "Да",
@@ -16,7 +18,9 @@
             "invalid_uv": "Столбцы со вложенными представлениями должны быть JSON-объектами с заданными полями 'ref' и 'args'",
             "iframe_no_markup": "Для Iframe необходим атрибут `iframe_markup`, `iframe_src` или `iframe_srcdoc`",
             "data_will_load_after_save": "Данные загрузятся после сохранения",
-            "select_view": "Создать во вложенном окне"
+            "select_view": "Создать во вложенном окне",
+            "invalid_value": "Введите допустимое значение",
+            "required_value": "Заполните поле"
         },
         "es": {
             "yes": "Sí",
@@ -25,13 +29,21 @@
             "invalid_uv": "Las filas de vista de usuario añadidas deben ser objetos JSON con `ref`` y `args` definidos",
             "iframe_no_markup": "Iframe requiere el atributo `iframe_markup`, `iframe_src` o `iframe_srcdoc`",
             "data_will_load_after_save": "Los datos se cargarán después de guardar",
-            "select_view": "Añadir la  ventana modal"
+            "select_view": "Añadir la  ventana modal",
+            "invalid_value": "Introduzca un valor válido",
+            "required_value": "Introduzca un valor"
         }
     }
 </i18n>
 
 <template>
-  <div style="width: 100%">
+  <div
+    :class="{
+      'form-control--editorial-table-text': editorialTableText,
+      'form-control--editorial-table-calendar': editorialTableCalendar,
+    }"
+    style="width: 100%"
+  >
     <InputSlot
       v-if="
         inputType.name !== 'user_view' && inputType.name !== 'empty_user_view'
@@ -42,13 +54,25 @@
       :background-color="cellColor"
       :color-variant-attribute="colorVariantAttribute"
       :text-align="textAlign"
-      :modal="$isMobile && (forceModalOnMobile || isMultiline)"
+      :modal="
+        $isMobile &&
+        (forceModalOnMobile ||
+          (isMultiline &&
+            !(inlinePresentation && inputType.name === 'codeeditor')))
+      "
       :required="!isNullable"
       :disabled="isDisabled"
       :hide-required-and-disabled-icons="hideRequiredAndDisabledIcons"
       :empty="valueIsNull"
+      :inline="inlineField"
       @close-modal-input="$emit('close-modal-input')"
+      @inline-open="openInline"
+      @inline-accept="acceptInline"
+      @inline-cancel="cancelInline"
+      @update-boolean="updateInlineBoolean"
+      @goto="$emit('goto', $event)"
       @focus="onFocus"
+      @blur="onBlur"
     >
       <template #default="iSlot">
         <Errorbox v-if="inputType.name === 'error'" :message="inputType.text" />
@@ -57,6 +81,7 @@
           :value="textValue"
           :qrcode-input="isQRCodeInput"
           :is-cell-edit="isCellEdit"
+          :editorial-cell="editorialTableText"
           :disabled="isDisabled"
           :required="!isNullable"
           :autofocus="autofocus || iSlot.autofocus"
@@ -65,15 +90,22 @@
           @input="updateValue"
           @focus="iSlot.onFocus"
           @blur="iSlot.onBlur"
-          @enter-pressed="$emit('close-modal-input', $event)"
+          @enter-pressed="onControlEnter"
           @tab-pressed="$emit('close-modal-input', $event)"
         />
         <Textarea
-          v-else-if="inputType.name === 'textarea'"
-          :value="value"
+          v-else-if="
+            (inputType.name === 'textarea' && !inlineMarkdownVisual) ||
+            (isInlineEditing &&
+              inlineField &&
+              inlineField.markdownHint &&
+              iSlot.markdownRaw)
+          "
+          :value="isInlineEditing ? textValue : value"
           :is-cell-edit="isCellEdit"
+          :inline-editor="isInlineEditing"
           :disabled="isDisabled"
-          :height="customHeight"
+          :height="isInlineEditing ? null : customHeight"
           :required="!isNullable"
           :autofocus="autofocus || iSlot.autofocus"
           :text-align="textAlign"
@@ -93,15 +125,16 @@
           @input="updateValue"
           @focus="iSlot.onFocus"
           @blur="iSlot.onBlur"
-          @enter-pressed="$emit('close-modal-input', $event)"
+          @enter-pressed="onControlEnter"
           @tab-pressed="$emit('close-modal-input', $event)"
         />
         <Calendar
           v-else-if="inputType.name === 'calendar'"
           ref="control"
-          :value="value"
+          :value="editorValue"
           :autofocus="autofocus || iSlot.autofocus"
           :is-cell-edit="isCellEdit"
+          :editorial-cell="editorialTableCalendar"
           :show-time="inputType.showTime"
           :time-step="inputType.timeStep ? inputType.timeStep : undefined"
           :time-default="
@@ -113,7 +146,7 @@
           :background-color="cellColor"
           @focus="iSlot.onFocus"
           @blur="iSlot.onBlur"
-          @enter-pressed="$emit('close-modal-input', $event)"
+          @enter-pressed="onControlEnter"
           @tab-pressed="$emit('close-modal-input', $event)"
           @update:value="updateValue"
         />
@@ -121,11 +154,12 @@
           v-else-if="inputType.name === 'select'"
           ref="control"
           :single="inputType.single"
-          :value="value"
+          :value="editorValue"
           :label="usedCaption"
           :options="inputType.options"
+          :compact-choices="isInlineEditing && inlineSingleClick"
           :height="customHeight"
-          :autofocus="autofocus || iSlot.autofocus"
+          :autofocus="selectAutofocus(iSlot.autofocus)"
           :required="!isNullable"
           :disabled="isDisabled"
           :is-cell-edit="isCellEdit"
@@ -134,25 +168,29 @@
           @update:value="updateValue"
           @focus="iSlot.onFocus"
           @blur="iSlot.onBlur"
+          @escape="cancelInline"
         />
         <ArrayReferenceField
           v-else-if="inputType.name === 'array_select'"
           ref="control"
-          :value="value"
+          :value="editorValue"
           :label="usedCaption"
           :options-view="inputType.optionsView"
           :reference-entity="inputType.entity"
+          :link-attr="inputType.linkAttr"
           :height="customHeight"
-          :autofocus="autofocus || iSlot.autofocus"
+          :autofocus="selectAutofocus(iSlot.autofocus)"
           :required="!isNullable"
           :disabled="isDisabled"
           :background-color="cellColor"
           :home-schema="homeSchema"
           :compact-mode="compactMode"
           :option-color-variant-attribute="optionColorVariantAttribute"
+          :option-variant-mapping="attributeMappings['option_variant']"
           @update:value="updateValue"
           @popup-opened="iSlot.onFocus"
           @popup-closed="iSlot.onBlur"
+          @escape="cancelInline"
         />
         <CodeEditor
           v-else-if="inputType.name === 'codeeditor'"
@@ -169,10 +207,17 @@
           @blur="iSlot.onBlur"
         />
         <MarkdownEditor
-          v-else-if="inputType.name === 'markdown'"
+          v-else-if="inputType.name === 'markdown' || inlineMarkdownVisual"
           ref="control"
           :height="customHeight"
-          :edit-type="inputType.editType"
+          :edit-type="
+            inlineMarkdownVisual
+              ? 'wysiwyg'
+              : inputType.name === 'markdown'
+                ? inputType.editType
+                : 'markdown'
+          "
+          :inline="inlineMarkdownVisual"
           :content="textValue"
           :read-only="isDisabled"
           :autofocus="autofocus || iSlot.autofocus"
@@ -185,7 +230,7 @@
           v-else-if="inputType.name === 'check'"
           ref="control"
           type="checkbox"
-          :value="value"
+          :checked="value === true"
           :autofocus="autofocus || iSlot.autofocus"
           :class="[
             'form-control-panel_checkbox',
@@ -193,7 +238,7 @@
           ]"
           :disabled="isDisabled"
           :required="!isNullable"
-          @input="updateValue($event.target.value)"
+          @input="updateCheckbox"
           @focus="iSlot.onFocus"
           @blur="iSlot.onBlur"
         />
@@ -216,9 +261,9 @@
         />
         <IframeControl
           v-else-if="inputType.name === 'iframe'"
-          :iframe-ref="inputType.ref"
-          :src="inputType.src"
-          :srcdoc="inputType.srcdoc"
+          :iframe-ref="'ref' in inputType ? inputType.ref : undefined"
+          :src="'src' in inputType ? inputType.src : undefined"
+          :srcdoc="'srcdoc' in inputType ? inputType.srcdoc : undefined"
           :value="value"
           :height="customHeight"
           @update:value="updateValue($event)"
@@ -232,18 +277,18 @@
           v-else-if="inputType.name === 'reference'"
           ref="control"
           :is-cell-edit="isCellEdit"
-          :value="value"
-          :pun="pun"
+          :value="editorValue"
+          :pun="inlineDraft ? undefined : pun"
           :referencing-field="fieldRef"
           :referencing-row-id="rowId"
           :label="usedCaption"
           :select-views="inputType.selectViews"
           :height="customHeight"
-          :reference-entity="fieldType.entity"
+          :reference-entity="inputType.entity"
           :options-view="inputType.optionsView"
           :link-attr="inputType.linkAttr"
           :home-schema="homeSchema"
-          :autofocus="autofocus || iSlot.autofocus"
+          :autofocus="selectAutofocus(iSlot.autofocus)"
           :nullable="isNullable"
           :disabled="isDisabled"
           :background-color="cellColor"
@@ -251,21 +296,32 @@
           :scope="scope"
           :compact-mode="compactMode"
           :option-color-variant-attribute="optionColorVariantAttribute"
-          @update:actions="actions = $event"
+          :option-variant-mapping="attributeMappings['option_variant']"
           @update:buttons="buttons = $event"
           @popup-opened="iSlot.onFocus"
           @popup-closed="iSlot.onBlur"
+          @escape="cancelInline"
           @update:value="updateValue($event)"
           @goto="$emit('goto', $event)"
         />
       </template>
     </InputSlot>
-    <div v-else :class="['nested-userview', { mobile: $isMobile }]">
+    <div
+      v-else
+      :class="[
+        'nested-userview',
+        {
+          mobile: $isMobile,
+          'fixed-height': customHeight !== null && !nestedContentFits,
+        },
+      ]"
+      :style="nestedUserViewStyle"
+    >
       <div v-if="inputType.name == 'empty_user_view'">
         <div class="nested-menu">
           <!-- `tabindex` is required for closing tooltip on blur -->
           <label
-            v-b-tooltip.click.blur.bottom.noninteractive
+            v-tooltip.click.blur.bottom.noninteractive
             tabindex="0"
             class="input_label not-loaded"
             :title="$ustOrEmpty(usedCaption)"
@@ -279,12 +335,14 @@
       </div>
       <HeaderPanel
         v-else-if="inputType.name === 'user_view'"
+        ref="headerPanel"
         type="component"
         :title="usedCaption"
         :buttons="buttons"
         :is-enable-filter="enableFilter"
         :view="inputType"
         :filter-string="filterString"
+        :record-count="nestedRowCount"
         :is-loading="isUserViewLoading"
         :argument-editor-props="argumentEditorProps"
         @update:filter-string="filterString = $event"
@@ -292,7 +350,11 @@
       />
       <div
         v-if="inputType.name === 'user_view'"
-        :style="{ backgroundColor: cellColor, height: `${customHeight}px` }"
+        ref="nestedBox"
+        :style="{
+          backgroundColor: cellColor ?? undefined,
+          height: `${customHeight}px`,
+        }"
       >
         <NestedUserView
           ref="control"
@@ -302,10 +364,11 @@
           :level="level + 1"
           :filter-string="filterString"
           :in-container="customHeight !== null"
-          :argumentEditorProps="argumentEditorProps"
+          :argument-editor-props="argumentEditorProps"
           @update:buttons="buttons = $event"
           @update:enable-filter="enableFilter = $event"
           @update:is-loading="isUserViewLoading = $event"
+          @update:row-count="nestedRowCount = $event"
           @update:title="title = $event"
           @goto="$emit('goto', $event)"
           @update:argument-editor-props="argumentEditorProps = $event"
@@ -316,7 +379,8 @@
 </template>
 
 <script lang="ts">
-import { Component, Vue, Prop, Watch } from 'vue-property-decorator'
+import { defineAsyncComponent, markRaw } from 'vue'
+import { toNative, Component, Vue, Prop, Watch } from 'vue-facing-decorator'
 import type {
   AttributesMap,
   FieldType,
@@ -325,27 +389,37 @@ import type {
   ValueType,
 } from '@ozma-io/ozmadb-js/client'
 import { z } from 'zod'
-import { namespace } from 'vuex-class'
-
 import { IEntityRef } from '@ozma-io/ozmadb-js/client'
-import { valueIsNull, valueToText } from '@/values'
+import { namespace } from '@/state/decorators'
+
+import { eventBus } from '@/eventBus'
+import { getFieldAttributes } from '@/field_attributes'
+import { valueFromRaw, valueIsNull, valueToText } from '@/values'
 import { IQuery, attrToQuerySelf, attrObjectToQuery } from '@/state/query'
 import { ISelectOption } from '@/components/multiselect/MultiSelect.vue'
 import { AutoSaveLock } from '@/state/staging_changes'
+import { AutoSaveLockHolder } from '@/state/auto_save_lock'
 
-import { colorVariantFromAttribute } from '@/utils_colors'
-import type { ColorVariantAttribute } from '@/utils_colors'
+import {
+  colorVariantFromAttribute,
+  colorVariantFromCellColor,
+  extractOptionVariantCase,
+} from '@/utils_colors'
+import type { ColorVariantAttribute, IThemeRef } from '@/utils_colors'
+import { isEditorialTheme } from '@/utils/glass2'
 import type { Button } from '@/components/buttons/buttons'
 import { attrToButtons } from '@/components/buttons/buttons'
 import FormInputPlaceholder from '@/components/FormInputPlaceholder.vue'
 import type { MarkdownEditType } from '@/components/editors/MarkdownEditor.vue'
 import { IReferenceSelectAction } from '@/components/ReferenceMultiSelect.vue'
-import { EntityRef } from '@/links'
+import { attrToLinkRef, EntityRef } from '@/links'
 import { IIframeRef } from '@/api'
 import { ITime } from '@/components/Calendar.vue'
 import type { ConvertedBoundAttributesMap } from '@/user_views/combined'
-import { formatRawValue } from '@/user_views/format'
+import { formatRawValue, tryFormatRawValue } from '@/user_views/format'
 import { UserString, isOptionalUserString } from '@/state/translations'
+import { findLink } from '@/utils'
+import type { IInlineField } from '@/components/form/InlineField.vue'
 import { IArgumentEditorProps } from './ArgumentEditor.vue'
 
 interface ITextType {
@@ -409,10 +483,12 @@ interface IArrayReferenceFieldType {
   name: 'array_select'
   optionsView: IQuery | null
   entity: IEntityRef
+  linkAttr?: unknown
 }
 
 interface IReferenceType {
   name: 'reference'
+  entity: IEntityRef
   optionsView: IQuery | null
   linkAttr?: unknown
   selectViews: IReferenceSelectAction[]
@@ -458,6 +534,7 @@ interface IButtonsType {
 }
 
 const staging = namespace('staging')
+const settings = namespace('settings')
 
 export type IType =
   | ITextType
@@ -493,6 +570,22 @@ const closeAfterUpdateTypes: Set<IType['name']> = new Set([
   'select',
   'reference',
 ])
+const inlineInputTypes: Set<IType['name']> = new Set([
+  'text',
+  'textarea',
+  'array',
+  'markdown',
+  'select',
+  'array_select',
+  'reference',
+  'calendar',
+])
+const inlinePopupTypes: Set<IType['name']> = new Set([
+  'select',
+  'array_select',
+  'reference',
+  'calendar',
+])
 const hideRequiredAndDisabledIconsTypes: Set<IType['name']> = new Set([
   'buttons',
   'user_view',
@@ -520,76 +613,85 @@ export const entityRefSchema = z.object({
 type IEntityRefSchema = z.infer<typeof entityRefSchema>
 
 @Component({
-  // Looks ugly and wordy, but due to `import` this can not be generated.
-  // `as any` due to weird typing, see https://github.com/vuejs/vue-class-component/issues/323
+  emits: [
+    'blur',
+    'close-modal-input',
+    'focus',
+    'goto',
+    'inline-cancel',
+    'inline-close',
+    'inline-open',
+    'update',
+  ],
   components: {
-    CodeEditor: () => ({
-      component: import('@/components/editors/CodeEditor.vue') as any,
-      loading: FormInputPlaceholder,
+    CodeEditor: defineAsyncComponent({
+      loader: () => import('@/components/editors/CodeEditor.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    MarkdownEditor: () => ({
-      component: import('@/components/editors/MarkdownEditor.vue') as any,
-      loading: FormInputPlaceholder,
+    MarkdownEditor: defineAsyncComponent({
+      loader: () => import('@/components/editors/MarkdownEditor.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    ValueSelect: () => ({
-      component: import('@/components/ValueSelect.vue') as any,
-      loading: FormInputPlaceholder,
+    ValueSelect: defineAsyncComponent({
+      loader: () => import('@/components/ValueSelect.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    ArrayReferenceField: () => ({
-      component: import('@/components/ArrayReferenceField.vue') as any,
-      loading: FormInputPlaceholder,
+    ArrayReferenceField: defineAsyncComponent({
+      loader: () => import('@/components/ArrayReferenceField.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    Calendar: () => ({
-      component: import('@/components/Calendar.vue') as any,
-      loading: FormInputPlaceholder,
+    Calendar: defineAsyncComponent({
+      loader: () => import('@/components/Calendar.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    ReferenceField: () => ({
-      component: import('@/components/ReferenceField.vue') as any,
-      loading: FormInputPlaceholder,
+    ReferenceField: defineAsyncComponent({
+      loader: () => import('@/components/ReferenceField.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    InputSlot: () => ({
-      component: import('@/components/form/InputSlot.vue') as any,
-      // InputSlot require different placeholder, otherwise it looks bad, but I don't want to clutter it.
+    InputSlot: defineAsyncComponent(
+      () => import('@/components/form/InputSlot.vue'),
+    ),
+    Input: defineAsyncComponent({
+      loader: () => import('@/components/form/Input.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    Input: () => ({
-      component: import('@/components/form/Input.vue') as any,
-      loading: FormInputPlaceholder,
+    Textarea: defineAsyncComponent({
+      loader: () => import('@/components/form/Textarea.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    Textarea: () => ({
-      component: import('@/components/form/Textarea.vue') as any,
-      loading: FormInputPlaceholder,
+    NestedUserView: defineAsyncComponent({
+      loader: () => import('@/components/NestedUserView.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    NestedUserView: () => ({
-      component: import('@/components/NestedUserView.vue') as any,
-      loading: FormInputPlaceholder,
+    HeaderPanel: defineAsyncComponent({
+      loader: () => import('@/components/panels/HeaderPanel.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    HeaderPanel: () => ({
-      component: import('@/components/panels/HeaderPanel.vue') as any,
-      loading: FormInputPlaceholder,
+    QRCode: defineAsyncComponent({
+      loader: () => import('@/components/qrcode/QRCode.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    QRCode: () => ({
-      component: import('@/components/qrcode/QRCode.vue') as any,
-      loading: FormInputPlaceholder,
+    BarCode: defineAsyncComponent({
+      loader: () => import('@/components/barcode/BarCode.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    BarCode: () => ({
-      component: import('@/components/barcode/BarCode.vue') as any,
-      loading: FormInputPlaceholder,
+    BarCodePrint: defineAsyncComponent({
+      loader: () => import('@/components/barcode/BarCodePrint.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    BarCodePrint: () => ({
-      component: import('@/components/barcode/BarCodePrint.vue') as any,
-      loading: FormInputPlaceholder,
+    IframeControl: defineAsyncComponent({
+      loader: () => import('@/components/IframeControl.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
-    IframeControl: () => ({
-      component: import('@/components/IframeControl.vue') as any,
-      loading: FormInputPlaceholder,
-    }),
-    Errorbox: () => ({
-      component: import('@/components/Errorbox.vue') as any,
-      loading: FormInputPlaceholder,
+    Errorbox: defineAsyncComponent({
+      loader: () => import('@/components/Errorbox.vue'),
+      loadingComponent: FormInputPlaceholder,
     }),
   },
 })
-export default class FormControl extends Vue {
+export class FormControl extends Vue {
+  @settings.State('currentThemeRef') currentThemeRef!: IThemeRef | null
+
   @staging.Action('addAutoSaveLock')
   addAutoSaveLock!: () => Promise<AutoSaveLock>
   @staging.Action('removeAutoSaveLock') removeAutoSaveLock!: (
@@ -621,15 +723,114 @@ export default class FormControl extends Vue {
   // FIXME: maybe we can get rid of this?
   @Prop({ type: Boolean, default: false }) isCellEdit!: boolean
   @Prop({ type: Boolean, default: false }) forceModalOnMobile!: boolean
+  @Prop({ type: Boolean }) inlinePresentation!: boolean
+  @Prop({ type: Boolean }) inlineActive!: boolean
+  @Prop({ type: Boolean }) inlineEditMode!: boolean
+  @Prop({ type: Boolean }) inlineDoubleTap!: boolean
+  @Prop({ type: Boolean }) inlineSingleClick!: boolean
+  @Prop({ type: Boolean }) inlinePending!: boolean
+  @Prop({ type: Boolean }) inlineSaving!: boolean
+  @Prop({ type: Boolean }) inlineError!: boolean
 
-  private buttons: Button[] = []
-  private filterString = ''
-  private title: UserString | null = null
-  private enableFilter = false
-  private isUserViewLoading = false
-  private autoSaveLock: AutoSaveLock | null = null
+  buttons: Button[] = []
+  filterString = ''
+  title: UserString | null = null
+  enableFilter = false
+  isUserViewLoading = false
+  nestedRowCount: number | null = null
+  // Height of the nested view's header panel, exposed to CSS so that the
+  // table's sticky column headers can pin right below it.
+  private nestedHeaderHeight: number | null = null
+  private headerPanelResizeObserver: ResizeObserver | null = null
+  private observedHeaderPanel: HTMLElement | null = null
+  // A view with `control_height` that fits its box has nothing to scroll in
+  // it, so it pins its headers to the page like any full-width view.
+  nestedContentFits = false
+  private nestedBoxResizeObserver: ResizeObserver | null = null
+  private observedNestedBoxTargets: HTMLElement[] = []
 
-  private argumentEditorProps: IArgumentEditorProps | null = null
+  get nestedUserViewStyle(): Record<string, string> {
+    return this.nestedHeaderHeight === null
+      ? {}
+      : { '--nested-header-height': `${this.nestedHeaderHeight}px` }
+  }
+  private autoSaveLock = markRaw(new AutoSaveLockHolder())
+
+  argumentEditorProps: IArgumentEditorProps | null = null
+  private enumFallbackVariantByValue: Record<string, unknown> = {}
+  private enumFallbackVariantDefault: unknown = undefined
+  inlineDraft: { value: unknown } | null = null
+  private inlineValidationError: string | null = null
+  private inlineClosing = false
+
+  @Watch('fieldRef', { immediate: true, deep: true })
+  onFieldRefChanged() {
+    void this.loadEnumFallbackOptionVariants()
+  }
+
+  private parseEnumOptionVariants(attributesText: string): void {
+    this.enumFallbackVariantByValue = {}
+    this.enumFallbackVariantDefault = undefined
+
+    const caseBody = extractOptionVariantCase(attributesText)
+    if (caseBody === null) {
+      const staticMatch = attributesText.match(
+        /option_variant\s*=\s*'([^']+)'/im,
+      )
+      if (staticMatch) {
+        this.enumFallbackVariantDefault = staticMatch[1]
+      }
+      return
+    }
+
+    const equalsMatches = caseBody.matchAll(
+      /WHEN[\s\S]*?=\s*'([^']+)'\s*THEN\s*'([^']+)'/gim,
+    )
+    for (const match of equalsMatches) {
+      this.enumFallbackVariantByValue[match[1]] = match[2]
+    }
+
+    const inMatches = caseBody.matchAll(
+      /WHEN[\s\S]*?\bIN\s*\(([^)]*)\)\s*THEN\s*'([^']+)'/gim,
+    )
+    for (const match of inMatches) {
+      const valuesRaw = match[1]
+      const variant = match[2]
+      const values = Array.from(valuesRaw.matchAll(/'([^']+)'/g)).map(
+        (m) => m[1],
+      )
+      for (const value of values) {
+        this.enumFallbackVariantByValue[value] = variant
+      }
+    }
+
+    const elseMatch = caseBody.match(/ELSE\s*'([^']+)'/im)
+    if (elseMatch) {
+      this.enumFallbackVariantDefault = elseMatch[1]
+    }
+  }
+
+  private async loadEnumFallbackOptionVariants() {
+    if (!this.fieldRef) {
+      this.enumFallbackVariantByValue = {}
+      this.enumFallbackVariantDefault = undefined
+      return
+    }
+
+    try {
+      const attributesText = await getFieldAttributes(this.fieldRef)
+      if (attributesText !== null) {
+        this.parseEnumOptionVariants(attributesText)
+      } else {
+        this.enumFallbackVariantByValue = {}
+        this.enumFallbackVariantDefault = undefined
+      }
+    } catch (e) {
+      console.warn('Failed to load enum fallback option variants', e)
+      this.enumFallbackVariantByValue = {}
+      this.enumFallbackVariantDefault = undefined
+    }
+  }
 
   get valueIsNull() {
     return valueIsNull(this.value)
@@ -645,15 +846,109 @@ export default class FormControl extends Vue {
     return softDisabled || this.locked
   }
 
+  get editorialTableText(): boolean {
+    return (
+      this.isEditorialCellEdit &&
+      this.inputType.name === 'text' &&
+      !this.isQRCodeInput
+    )
+  }
+
+  get editorialTableCalendar(): boolean {
+    return this.isEditorialCellEdit && this.inputType.name === 'calendar'
+  }
+
+  private get isEditorialCellEdit(): boolean {
+    return this.isCellEdit && isEditorialTheme(this.currentThemeRef)
+  }
+
   get hideRequiredAndDisabledIcons() {
     return hideRequiredAndDisabledIconsTypes.has(this.inputType.name)
+  }
+
+  private get usesInlinePresentation(): boolean {
+    return this.inlinePresentation && inlineInputTypes.has(this.inputType.name)
+  }
+
+  get isInlineEditing(): boolean {
+    return this.usesInlinePresentation && this.inlineActive && !this.isDisabled
+  }
+
+  get inlineMarkdownVisual(): boolean {
+    return this.isInlineEditing && !!this.inlineField?.markdownHint
+  }
+
+  get editorValue() {
+    return this.isInlineEditing && this.inlineDraft
+      ? this.inlineDraft.value
+      : this.value
+  }
+
+  get inlineField(): IInlineField | undefined {
+    if (!this.usesInlinePresentation) return undefined
+
+    const inputType = this.inputType
+    const booleanValue = typeof this.value === 'boolean' ? this.value : null
+    const isBoolean = (this.fieldType ?? this.type).type === 'bool'
+    const formatted = tryFormatRawValue(this.type, this.value, {
+      getCellAttr: (name) => this.attributes[name],
+      columnAttributeMappings: this.attributeMappings,
+    })
+    const textLink =
+      inputType.name === 'text' && typeof this.value === 'string'
+        ? findLink(this.value)
+        : null
+    const link =
+      inputType.name === 'reference' && !this.valueIsNull
+        ? attrToLinkRef(inputType.linkAttr, this.value, {
+            homeSchema: this.homeSchema,
+          })
+        : textLink
+          ? {
+              type: 'href' as const,
+              href: textLink.href,
+              target: 'blank' as const,
+            }
+          : null
+    return {
+      text:
+        ((inputType.name === 'markdown' ||
+          (inputType.name === 'textarea' && this.fieldRef?.name === 'notes')) &&
+        typeof this.value === 'string'
+          ? this.value
+          : formatted) ??
+        (isBoolean && booleanValue !== null
+          ? this.$t(booleanValue ? 'yes' : 'no').toString()
+          : (this.pun ?? valueToText(this.type, this.value))),
+      link,
+      active: this.isInlineEditing,
+      editMode: this.inlineEditMode,
+      doubleTap: this.inlineDoubleTap,
+      singleClick: this.inlineSingleClick,
+      editable: !this.isDisabled,
+      pending: this.inlinePending,
+      saving: this.inlineSaving,
+      error: this.inlineError,
+      validationError: this.inlineValidationError,
+      longText: this.isMultiline,
+      markdownHint:
+        inputType.name === 'markdown' ||
+        (inputType.name === 'textarea' && this.fieldRef?.name === 'notes'),
+      booleanField: isBoolean,
+      booleanValue,
+      commitOnBlur:
+        inputType.name === 'text' ||
+        inputType.name === 'array' ||
+        inputType.name === 'markdown' ||
+        (inputType.name === 'textarea' && this.fieldRef?.name === 'notes'),
+    }
   }
 
   // Textual representation of `value`.
   get textValue() {
     // Don't format if a value is editable.
     if (!this.isDisabled) {
-      return valueToText(this.type, this.value)
+      return valueToText(this.type, this.editorValue)
     } else {
       return formatRawValue(this.type, this.value, {
         getCellAttr: (name) => this.attributes[name],
@@ -714,17 +1009,27 @@ export default class FormControl extends Vue {
     else return null
   }
 
-  private get colorVariantAttribute(): ColorVariantAttribute {
+  get colorVariantAttribute(): ColorVariantAttribute {
     if (this.attributes['cell_variant']) {
       return colorVariantFromAttribute(this.attributes['cell_variant'])
     } else if (this.cellColor) {
-      return colorVariantFromAttribute({ background: this.cellColor })
+      return colorVariantFromCellColor(this.cellColor)
     } else {
       return { type: 'existing', className: 'cell' }
     }
   }
 
-  private get optionColorVariantAttribute(): ColorVariantAttribute {
+  get optionColorVariantAttribute(): ColorVariantAttribute {
+    // If `option_variant` has a bound mapping, per-option colors are provided
+    // through `options[].colorVariant`. Using mapped `attributes['option_variant']`
+    // here would apply current value color to all options in dropdown.
+    if (this.attributeMappings['option_variant']) {
+      return {
+        type: 'existing',
+        className: 'option',
+      }
+    }
+
     return colorVariantFromAttribute(this.attributes['option_variant'], {
       type: 'existing',
       className: 'option',
@@ -732,8 +1037,12 @@ export default class FormControl extends Vue {
   }
 
   get customHeight() {
-    const heightAttr = Number(this.attributes['control_height'])
-    return Number.isNaN(heightAttr) ? null : heightAttr
+    const heightAttr = this.attributes['control_height']
+    if (heightAttr === undefined || heightAttr === null) return null
+    const str = String(heightAttr)
+    if (str.endsWith('%')) return str
+    const num = Number(str)
+    return Number.isNaN(num) ? null : num
   }
 
   get textType() {
@@ -742,13 +1051,18 @@ export default class FormControl extends Vue {
 
   private controlStyle(defaultHeight?: string): Record<string, unknown> {
     const height =
-      this.customHeight !== null ? `${this.customHeight}px` : defaultHeight
+      this.customHeight !== null
+        ? typeof this.customHeight === 'string'
+          ? this.customHeight
+          : `${this.customHeight}px`
+        : defaultHeight
     return { height }
   }
 
   private getEnumOptions(values: string[]): ISelectOption<string>[] {
     const textMapping = this.attributeMappings['text']
-    return values.map((x) => {
+    const variantMapping = this.attributeMappings['option_variant']
+    return values.map((x, valueIndex) => {
       let label = x
       if (textMapping) {
         const mappedLabel = textMapping.entries[x]
@@ -758,7 +1072,67 @@ export default class FormControl extends Vue {
           label = String(textMapping.default)
         }
       }
-      return { label, value: x }
+      const rawVariantFromRawEntries = variantMapping?.rawEntries?.find(
+        (entry) => {
+          const when = entry.when
+          if (
+            when === x ||
+            String(when) === x ||
+            when === valueIndex ||
+            String(when) === String(valueIndex)
+          ) {
+            return true
+          }
+          if (typeof when === 'object' && when !== null) {
+            const whenObj = when as Record<string, unknown>
+            if (
+              whenObj['value'] === x ||
+              String(whenObj['value']) === x ||
+              whenObj['id'] === x ||
+              String(whenObj['id']) === x ||
+              whenObj['name'] === x ||
+              String(whenObj['name']) === x ||
+              whenObj['enum'] === x ||
+              String(whenObj['enum']) === x ||
+              whenObj['index'] === valueIndex ||
+              String(whenObj['index']) === String(valueIndex)
+            ) {
+              return true
+            }
+
+            for (const v of Object.values(whenObj)) {
+              if (typeof v === 'string' && v === x) {
+                return true
+              }
+              if (
+                (typeof v === 'number' || typeof v === 'string') &&
+                String(v) === String(valueIndex)
+              ) {
+                return true
+              }
+            }
+
+            return false
+          }
+          return false
+        },
+      )?.value
+
+      const rawVariant =
+        variantMapping?.entries[x] ??
+        variantMapping?.entries[JSON.stringify(x)] ??
+        variantMapping?.entries[`"${x}"`] ??
+        variantMapping?.entries[valueIndex] ??
+        variantMapping?.entries[String(valueIndex)] ??
+        rawVariantFromRawEntries ??
+        this.enumFallbackVariantByValue[x] ??
+        this.enumFallbackVariantDefault ??
+        variantMapping?.default
+      const colorVariant =
+        rawVariant !== undefined
+          ? colorVariantFromAttribute(rawVariant)
+          : undefined
+      return { label, value: x, colorVariant }
     })
   }
 
@@ -852,6 +1226,8 @@ export default class FormControl extends Vue {
                 name: 'array_select',
                 optionsView,
                 entity: this.fieldType.subtype.entity,
+                // Ссылка на каждый элемент – как у одиночной ссылки: стрелка у чипа.
+                linkAttr: this.attributes['link'],
               }
             }
             case 'enum': {
@@ -888,6 +1264,7 @@ export default class FormControl extends Vue {
 
           const refEntry: IReferenceType = {
             name: 'reference',
+            entity: this.fieldType.entity,
             optionsView,
             selectViews: [],
           }
@@ -1051,8 +1428,8 @@ export default class FormControl extends Vue {
   private watchInputType(newName: string, oldName: string) {
     // These state values are essentially "backward props", that is, are supposed to be set by child components
     // via `update:` events. This creates a problem: when do we clean these state values? For example, when
-    // switched from "user_view" to "text" component type, we can't expect `update:actions` event that will
-    // clear `actions`, as the new component is not aware of actions at all.
+    // changing from "user_view" to "text", the new component does not emit `update:buttons`
+    // to clear the buttons supplied by the previous one.
     //
     // To address this, we assume that every single component is capable of correctly reacting to update of its props
     // and issues `update:` events as needed. Therefore we only need to focus on switches between components.
@@ -1069,13 +1446,106 @@ export default class FormControl extends Vue {
   }
 
   private mounted() {
+    void this.loadEnumFallbackOptionVariants()
     if (this.autofocus) {
       const control = this.$refs['control'] as HTMLElement | undefined
       control?.focus?.()
     }
+    this.observeHeaderPanelHeight()
+    this.observeNestedBox()
   }
 
-  private updateValue(newValue: unknown) {
+  // The header panel renders only once the nested view is resolved, which may
+  // happen after mount, so the observer is (re)attached on every update.
+  protected updated() {
+    this.observeHeaderPanelHeight()
+    this.observeNestedBox()
+  }
+
+  private observeNestedBox() {
+    const box =
+      this.customHeight === null
+        ? null
+        : ((this.$refs['nestedBox'] as HTMLElement | undefined) ?? null)
+    const wrapper = box?.firstElementChild ?? null
+    const overlay = box?.querySelector('.userview-overlay') ?? null
+    // The view's root inside the overlay grows with its content whether the
+    // box scrolls or not; the overlay notices the root being swapped on reload.
+    const targets = [box, overlay, overlay?.firstElementChild].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement,
+    )
+    const observed = this.observedNestedBoxTargets
+    const sameTargets =
+      targets.length === observed.length &&
+      targets.every((el, i) => el === observed[i])
+    if (!sameTargets) {
+      this.nestedBoxResizeObserver?.disconnect()
+      this.observedNestedBoxTargets = targets
+      if (targets.length > 0 && typeof ResizeObserver !== 'undefined') {
+        this.nestedBoxResizeObserver ??= new ResizeObserver(() =>
+          this.observeNestedBox(),
+        )
+        const resizeObserver = this.nestedBoxResizeObserver
+        targets.forEach((el) => resizeObserver.observe(el))
+      }
+    }
+
+    // While the box is fixed, the wrapper or the overlay scrolls; once it's
+    // not, the content overflows the box and the wrapper visibly.
+    this.nestedContentFits =
+      box !== null &&
+      ![box, wrapper, overlay].some(
+        (el) =>
+          el instanceof HTMLElement && el.scrollHeight - el.clientHeight > 1,
+      )
+  }
+
+  private observeHeaderPanelHeight() {
+    const panel = (
+      this.$refs['headerPanel'] as InstanceType<typeof Vue> | undefined
+    )?.$el
+    const target = panel instanceof HTMLElement ? panel : null
+    if (target === this.observedHeaderPanel) return
+
+    this.headerPanelResizeObserver?.disconnect()
+    this.headerPanelResizeObserver = null
+    this.observedHeaderPanel = target
+    if (target === null) {
+      this.nestedHeaderHeight = null
+      return
+    }
+    if (typeof ResizeObserver === 'undefined') {
+      this.nestedHeaderHeight = target.offsetHeight
+      return
+    }
+    this.headerPanelResizeObserver = new ResizeObserver(() => {
+      this.nestedHeaderHeight = target.offsetHeight
+    })
+    this.headerPanelResizeObserver.observe(target)
+  }
+
+  updateCheckbox(event: Event) {
+    if (event.currentTarget instanceof HTMLInputElement) {
+      this.updateValue(event.currentTarget.checked)
+    }
+  }
+
+  updateValue(newValue: unknown) {
+    if (this.usesInlinePresentation) {
+      if (!this.isInlineEditing || this.inlineClosing) return
+
+      this.inlineDraft = { value: newValue }
+      this.inlineValidationError = null
+      if (
+        !this.$isMobile &&
+        (this.inputType.name === 'reference' ||
+          (this.inputType.name === 'select' && this.inputType.single))
+      ) {
+        this.acceptInline()
+      }
+      return
+    }
+
     if (this.value !== newValue) {
       this.$emit('update', newValue)
     }
@@ -1085,36 +1555,114 @@ export default class FormControl extends Vue {
     }
   }
 
-  private removeAutoSaveLockFormControl() {
-    if (this.autoSaveLock === null) return
-
-    void this.removeAutoSaveLock(this.autoSaveLock)
-    this.autoSaveLock = null
+  @Watch('isInlineEditing')
+  private resetInlineDraft() {
+    this.inlineDraft = null
+    this.inlineValidationError = null
+    this.inlineClosing = false
   }
 
-  private async onFocus() {
-    if (!this.isCellEdit) {
-      this.$root.$emit('form-input-focused')
+  selectAutofocus(autofocus = false): boolean {
+    return this.isInlineEditing && this.$isMobile
+      ? false
+      : this.autofocus || autofocus
+  }
+
+  onControlEnter(event: KeyboardEvent) {
+    if (this.isInlineEditing) {
+      this.acceptInline()
+    } else {
+      this.$emit('close-modal-input', event)
+    }
+  }
+
+  openInline() {
+    if (!this.isDisabled && !this.isInlineEditing) {
+      this.$emit('inline-open', () => this.acceptInline())
+    }
+  }
+
+  acceptInline(): boolean {
+    if (!this.isInlineEditing || this.inlineClosing) return true
+
+    const draft = this.inlineDraft
+    if (draft && draft.value !== this.value && this.fieldType) {
+      const field = { fieldType: this.fieldType, isNullable: this.isNullable }
+      const allowSignedGroupedNumber =
+        this.attributes['allow_signed_grouped_number'] === true
+      if (
+        valueFromRaw(field, draft.value, allowSignedGroupedNumber) === undefined
+      ) {
+        const key = valueIsNull(draft.value)
+          ? 'required_value'
+          : 'invalid_value'
+        this.inlineValidationError = this.$t(key).toString()
+        return false
+      }
     }
 
-    if (this.autoSaveLock === null) {
-      const lock = await this.addAutoSaveLock()
-      this.autoSaveLock = lock
+    this.inlineClosing = true
+    if (draft && draft.value !== this.value) {
+      this.$emit('update', draft.value)
+    }
+    this.$emit('inline-close')
+    return true
+  }
+
+  cancelInline() {
+    if (!this.isInlineEditing || this.inlineClosing) return
+
+    this.inlineClosing = true
+    this.$emit('inline-cancel')
+  }
+
+  updateInlineBoolean(value: boolean | null) {
+    if (!this.isDisabled && value !== this.value) {
+      this.$emit('update', value)
+    }
+  }
+
+  private removeAutoSaveLockFormControl() {
+    this.autoSaveLock.release((lock) => this.removeAutoSaveLock(lock))
+  }
+
+  async onFocus() {
+    if (!this.isCellEdit) {
+      eventBus.emit('form-input-focused')
+    }
+
+    if (!this.usesInlinePresentation) {
+      await this.autoSaveLock.acquire(() => this.addAutoSaveLock())
     }
 
     this.$emit('focus')
   }
 
-  private onBlur() {
+  onBlur() {
+    if (
+      this.isInlineEditing &&
+      !this.$isMobile &&
+      inlinePopupTypes.has(this.inputType.name)
+    ) {
+      // ValueSelect buffers the final selection until the next Vue tick.
+      void this.$nextTick(() => this.acceptInline())
+    }
     this.removeAutoSaveLockFormControl()
     this.$emit('blur')
   }
 
-  protected beforeDestroy() {
+  protected beforeUnmount() {
+    this.headerPanelResizeObserver?.disconnect()
+    this.nestedBoxResizeObserver?.disconnect()
     this.removeAutoSaveLockFormControl()
+    if (this.isInlineEditing && !this.inlineClosing) {
+      this.$emit('inline-cancel')
+    }
     this.$emit('blur')
   }
 }
+
+export default toNative(FormControl)
 </script>
 
 <style lang="scss" scoped>
@@ -1156,11 +1704,20 @@ export default class FormControl extends Vue {
   border-radius: 0.5rem;
   overflow: hidden;
 
-  &:not(.mobile):not(:hover) ::v-deep {
-    .header-panel .button-element,
-    .button-container,
-    .filters-button,
-    .search-wrapper {
+  /* With `control_height` the view scrolls inside its box, in the overlay of
+     the nested UserView. The table wrapper's `overflow-x: auto` would make it
+     a scroll container too, so the sticky column headers would pin to it and
+     scroll away; the overlay scrolls sideways instead. */
+  &.fixed-height
+    > :deep(div > .userview-wrapper > .userview-overlay > .table-wrapper) {
+    overflow: visible;
+  }
+
+  &:not(.mobile):not(:hover) {
+    :deep(.header-panel .button-element),
+    :deep(.button-container),
+    :deep(.filters-button),
+    :deep(.search-wrapper) {
       opacity: 0.1;
     }
   }
@@ -1236,7 +1793,7 @@ export default class FormControl extends Vue {
   border: 0 !important;
 }
 
-::v-deep .button-element > button {
+:deep(.button-element > button) {
   width: 100%;
 }
 </style>

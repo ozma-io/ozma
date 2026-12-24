@@ -18,7 +18,7 @@
   }
 </i18n>
 <template>
-  <b-row
+  <UiRow
     :class="[
       'row-override',
       variantClassName,
@@ -28,113 +28,146 @@
       },
     ]"
   >
-    <TabbedModal
-      v-if="modal"
-      :show="isModalOpen"
-      fullscreen
-      @opened="onModalOpen"
-      @close="onModalClose"
+    <InlineField
+      v-if="inline"
+      v-bind="inline"
+      :label="labelText"
+      :variant="colorVariantAttribute"
+      :background-color="backgroundColor"
+      :required="required"
+      :empty="empty"
+      @open="$emit('inline-open')"
+      @accept="$emit('inline-accept')"
+      @cancel="$emit('inline-cancel')"
+      @update-boolean="$emit('update-boolean', $event)"
+      @goto="$emit('goto', $event)"
     >
-      <div class="modal-content">
-        <div class="header">
-          <div v-if="label" class="label">
-            {{ $ustOrEmpty(label) }}
-          </div>
-        </div>
-
-        <div class="input_modal__input_group">
-          <div class="input_modal__input">
-            <slot
-              :onFocus="onModalFocus"
-              :onBlur="onBlur"
-              modal
-              :autofocus="isModalOpen"
-            />
-          </div>
-          <div class="ok-button-wrapper">
-            <b-button block variant="outline-primary" @click="closeModal">
-              {{ $t('ok') }}
-            </b-button>
-          </div>
-        </div>
-      </div>
-    </TabbedModal>
-    <template v-if="!(modalOnly && modal)">
-      <b-col
-        :cols="12"
-        :class="[
-          'input_container',
-          `text_align_${textAlign}`,
-          {
-            'input_container_cell-edit': isCellEdit,
-          },
-        ]"
+      <template #default="editor">
+        <slot
+          :onFocus="onModalFocus"
+          :onBlur="onBlur"
+          :autofocus="editor.autofocus"
+          :modal="editor.modal"
+          :markdownRaw="editor.markdownRaw"
+        />
+      </template>
+    </InlineField>
+    <template v-else>
+      <TabbedModal
+        v-if="modal"
+        :show="isModalOpen"
+        fullscreen
+        @opened="onModalOpen"
+        @close="onModalClose"
       >
-        <div
-          :class="[
-            'border-label',
-            { 'increase-z-index': focused && !$isMobile },
-          ]"
-        >
-          {{ $ustOrEmpty(label) }}
+        <div class="input-modal-content">
+          <div class="header">
+            <div v-if="label" class="label">
+              {{ $ustOrEmpty(label) }}
+            </div>
+          </div>
+
+          <div class="input_modal__input_group">
+            <div class="input_modal__input">
+              <slot
+                :onFocus="onModalFocus"
+                :onBlur="onBlur"
+                modal
+                :autofocus="isModalOpen"
+              />
+            </div>
+            <div class="ok-button-wrapper">
+              <UiButton block variant="outline-primary" @click="closeModal">
+                {{ $t('ok') }}
+              </UiButton>
+            </div>
+          </div>
         </div>
-        <div
+      </TabbedModal>
+      <template v-if="!(modalOnly && modal)">
+        <UiCol
+          :cols="12"
           :class="[
-            'input-slot',
-            variantClassName,
-            'cell-local-variant',
+            'input_container',
+            `text_align_${textAlign}`,
             {
-              required: required,
-              empty: empty,
-            },
-          ]"
-          :style="[
-            variantVariables,
-            {
-              backgroundColor: backgroundColor
-                ? backgroundColor
-                : 'var(--cell-backgroundColor)',
+              'input_container_cell-edit': isCellEdit,
             },
           ]"
         >
           <div
-            v-if="!hideRequiredAndDisabledIcons && (required || disabled)"
+            v-if="labelText"
             :class="[
-              'indicator-container',
+              'border-label',
+              { 'increase-z-index': focused && !$isMobile },
+            ]"
+          >
+            {{ labelText }}
+          </div>
+          <div
+            :class="[
+              'input-slot',
+              variantClassName,
+              'cell-local-variant',
               {
-                'cell-edit': isCellEdit,
+                'has-cell-variant': hasCellVariant,
+                // Фон и рамку берём от обычной ячейки, inline-вариант задал только текст.
+                'cell-variant has-cell-foreground':
+                  !hasCellVariant && variantVariables !== null,
                 required: required,
+                empty: empty,
               },
             ]"
-            :title="$t(required ? 'required_field' : 'readonly_field')"
+            :style="[
+              variantVariables,
+              {
+                backgroundColor: backgroundColor
+                  ? backgroundColor
+                  : 'var(--cell-backgroundColor)',
+              },
+            ]"
           >
             <div
-              v-if="required && !disabled"
+              v-if="!hideRequiredAndDisabledIcons && (required || disabled)"
               :class="[
-                'required-indicator',
+                'indicator-container',
                 {
-                  empty: empty,
+                  'cell-edit': isCellEdit,
+                  required: required,
                 },
               ]"
-            />
+              :title="$t(required ? 'required_field' : 'readonly_field')"
+            >
+              <div
+                v-if="required && !disabled"
+                :class="[
+                  'required-indicator',
+                  {
+                    empty: empty,
+                  },
+                ]"
+              />
 
-            <div v-if="disabled" class="disabled-indicator">
-              <span class="material-icons">edit_off</span>
+              <div v-if="disabled" class="disabled-indicator">
+                <AppIcon name="edit_off" />
+              </div>
             </div>
-          </div>
 
-          <slot :onFocus="onNonmodalFocus" :onBlur="onBlur" />
-        </div>
-      </b-col>
+            <slot :onFocus="onNonmodalFocus" :onBlur="onBlur" />
+          </div>
+        </UiCol>
+      </template>
     </template>
-  </b-row>
+  </UiRow>
 </template>
 
 <script lang="ts">
-import { Vue, Component, Prop } from 'vue-property-decorator'
+import { toNative, Vue, Component, Prop } from 'vue-facing-decorator'
 
 import TabbedModal from '@/components/modal/TabbedModal.vue'
 import Input from '@/components/form/Input.vue'
+import InlineField from '@/components/form/InlineField.vue'
+import type { IInlineField } from '@/components/form/InlineField.vue'
 import type { ColorVariantAttribute } from '@/utils_colors'
 import {
   getColorVariantAttributeClassName,
@@ -143,8 +176,20 @@ import {
 import type { UserString } from '@/state/translations'
 import { isUserString } from '@/state/translations'
 
-@Component({ components: { TabbedModal, Input } })
-export default class InputSlot extends Vue {
+@Component({
+  emits: [
+    'blur',
+    'close-modal-input',
+    'focus',
+    'goto',
+    'inline-accept',
+    'inline-cancel',
+    'inline-open',
+    'update-boolean',
+  ],
+  components: { TabbedModal, Input, InlineField },
+})
+export class InputSlot extends Vue {
   @Prop({ validator: isUserString, required: true }) label!: UserString
   // FIXME: remove this and style parent nodes instead.
   @Prop({ type: Boolean, default: false }) isCellEdit!: boolean
@@ -160,11 +205,12 @@ export default class InputSlot extends Vue {
   @Prop({ type: Boolean, default: false }) required!: boolean
   @Prop({ type: Boolean, default: false }) disabled!: boolean
   @Prop({ type: Boolean, required: true }) empty!: boolean
+  @Prop({ type: Object }) inline!: IInlineField | undefined
   @Prop({ type: Boolean, required: false })
   hideRequiredAndDisabledIcons!: boolean
 
-  private isModalOpen = false
-  private focused = false
+  isModalOpen = false
+  focused = false
 
   private created() {
     if (this.modalOnly && this.modal) {
@@ -172,47 +218,69 @@ export default class InputSlot extends Vue {
     }
   }
 
-  private get variantClassName(): string | null {
+  get variantClassName(): string | null {
     return getColorVariantAttributeClassName(this.colorVariantAttribute)
   }
 
-  private get variantVariables(): Record<string, string> | null {
+  get variantVariables(): Record<string, string> | null {
     return getColorVariantAttributeVariables(this.colorVariantAttribute)
+  }
+
+  // 'cell' is FormControl's fallback, so only a view-provided variant counts.
+  get hasCellVariant(): boolean {
+    return (
+      (this.variantVariables !== null &&
+        '--backgroundColor' in this.variantVariables) ||
+      (this.variantClassName !== null &&
+        this.variantClassName !== 'cell-variant')
+    )
+  }
+
+  get labelText(): string {
+    return this.$ustOrEmpty(this.label)
   }
 
   private get inputName(): string {
     return `${this.uid}-input`
   }
 
-  private onModalOpen() {}
+  onModalOpen() {}
 
-  private onModalClose() {
+  onModalClose() {
     this.isModalOpen = false
     this.$emit('close-modal-input')
   }
 
-  private onModalFocus() {
+  onModalFocus() {
     this.focused = true
     this.$emit('focus')
   }
 
-  private onNonmodalFocus() {
+  onNonmodalFocus() {
     this.focused = true
     if (this.modal) {
+      // The modal window returns focus on close to the element focused before
+      // it opened. If that is this field, the focus reopens the window at once,
+      // so it could never be closed on mobile.
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
       this.isModalOpen = true
     }
     this.$emit('focus')
   }
 
-  private onBlur() {
+  onBlur() {
     this.focused = false
     this.$emit('blur')
   }
 
-  private closeModal() {
+  closeModal() {
     this.isModalOpen = false
   }
 }
+
+export default toNative(InputSlot)
 </script>
 
 <style lang="scss" scoped>
@@ -222,14 +290,21 @@ export default class InputSlot extends Vue {
   margin: 0px !important;
 
   &:hover {
-    ::v-deep .disabled-indicator {
+    :deep(.disabled-indicator) {
       display: block !important;
     }
   }
 }
 
-.modal-content {
+.input-modal-content {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  border: 1px solid rgb(0 0 0 / 20%);
+  border-radius: 0.3rem;
+  background-clip: padding-box;
   background-color: var(--default-backgroundDarker1Color);
+  width: 100%;
   height: 100%;
 }
 
@@ -245,14 +320,19 @@ export default class InputSlot extends Vue {
   white-space: nowrap;
 }
 
+/* Stays in the flow so a wrapped caption pushes the control down instead of
+   covering it. The negative bottom margin cancels one line, so a single-line
+   caption takes no room and sits on the border as before. An empty caption
+   must not be rendered at all, or that margin would pull the control up. */
 .border-label {
-  position: absolute;
+  position: relative;
   top: -0.5rem;
-  left: 1.5rem;
   z-index: 40;
+  margin: 0 -0.9375rem -1em 0.5625rem;
   border-radius: 0.5rem;
   background-color: var(--default-backgroundColor);
   padding: 0 0.25rem;
+  width: fit-content;
   pointer-events: none;
   color: var(--default-foregroundDarkerColor);
   font-size: 0.875rem;

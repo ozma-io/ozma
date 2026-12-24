@@ -1,4 +1,9 @@
 FROM ozmaio/ozmadb:master
 
 COPY ./ozmadb /etc/ozmadb/preload
+RUN cd /etc/ozmadb/preload \
+    && jq --rawfile source studio-reversible-update.mjs \
+        '.schemas.funapp.actions.studio_reversible_update = {function: $source}' \
+        preload.json > preload.generated.json \
+    && mv preload.generated.json preload.json
 ENV PRELOAD=/etc/ozmadb/preload/preload.json

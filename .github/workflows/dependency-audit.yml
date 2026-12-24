@@ -1,0 +1,48 @@
+name: Dependency Audit
+
+on:
+  pull_request:
+  schedule:
+    - cron: '26 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  yarn:
+    name: Yarn audit (${{ matrix.project }})
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: Ozma
+            directory: .
+          - project: ozma-embedded
+            directory: ozma-embedded
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+      - name: Audit production dependencies
+        id: production
+        run: corepack yarn npm audit --all --recursive --environment production --no-deprecations --severity high
+      - name: Report all dependencies including dev dependencies
+        id: full
+        if: ${{ !cancelled() && steps.production.outcome != 'skipped' }}
+        continue-on-error: true
+        run: corepack yarn npm audit --all --recursive --no-deprecations --severity high
+      - name: Flag the full audit report
+        if: ${{ !cancelled() && steps.full.outcome == 'failure' }}
+        run: |
+          echo "::warning::The full Yarn audit reported findings or an error. See the full audit step for details."
+          echo "The full Yarn audit reported findings or an error. See the full audit step for details." >> "$GITHUB_STEP_SUMMARY"

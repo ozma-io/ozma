@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { createApp, h, ref, resolveDirective, withDirectives } from 'vue'
+      import { installInteractionDirectives } from '/src/components/compat/directives.ts'
+
+      // Like a table cell: the second click of a double click opens an editor.
+      const open = ref(false)
+      window.outsideClicks = 0
+      const app = createApp({
+        setup() {
+          return () => {
+            const clickOutside = resolveDirective('click-outside')
+            return h('div', [
+              h(
+                'div',
+                {
+                  id: 'cell',
+                  style: 'width: 200px; height: 40px',
+                  onClick: (event) => {
+                    if (event.detail === 2) open.value = true
+                  },
+                },
+                'cell',
+              ),
+              open.value
+                ? withDirectives(
+                    h('div', { id: 'editor', style: 'height: 40px' }, [
+                      h('input', { id: 'input', value: 'some text' }),
+                    ]),
+                    [
+                      [
+                        clickOutside,
+                        () => {
+                          window.outsideClicks += 1
+                          open.value = false
+                        },
+                      ],
+                    ],
+                  )
+                : null,
+              h('button', { id: 'elsewhere' }, 'elsewhere'),
+            ])
+          }
+        },
+      })
+      installInteractionDirectives(app)
+      app.mount('#app')
+      window.isOpen = () => open.value
+      window.openEditor = () => (open.value = true)
+      window.harnessReady = true
+    </script>
+  </body>
+</html>

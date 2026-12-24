@@ -1,13 +1,14 @@
-import Vue, { VNode } from 'vue'
+import { defineComponent, type PropType, type Slot } from 'vue'
 
-export default Vue.extend({
+export default defineComponent({
   name: 'ModalContent',
-  functional: true,
   props: {
-    // eslint-disable-next-line vue/require-prop-types
-    content: {},
+    renderContent: {
+      type: Function as PropType<Slot>,
+      required: true,
+    },
   },
-  render: (createElement, ctx) => {
-    return ctx.props.content as VNode | VNode[]
+  setup(props) {
+    return () => props.renderContent()
   },
 })
